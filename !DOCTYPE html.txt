@@ -1,0 +1,2898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="config.js"></script>
+<title>Distillation Column — Digital Twin</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --bg:      #060b12;
+    --panel:   #0a1520;
+    --border:  #162435;
+    --border2: #1e3450;
+    --accent:  #00d4ff;
+    --accent2: #ff6b35;
+    --green:   #00ff9d;
+    --yellow:  #ffd700;
+    --red:     #ff3366;
+    --purple:  #c77dff;
+    --dim:     #334155;
+    --text:    #cce8ff;
+    --textdim: #4a7090;
+    --mono:    'Share Tech Mono', monospace;
+    --ui:      'Rajdhani', sans-serif;
+    --hd:      'Orbitron', monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--ui);
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ─── HEADER ──────────────────────────────── */
+  header {
+    position: sticky; top: 0; z-index: 50;
+    background: linear-gradient(90deg, #050f1a 0%, #091a2c 50%, #050f1a 100%);
+    border-bottom: 1px solid var(--border2);
+    display: flex; align-items: center;
+    padding: 0 16px; gap: 16px; height: 52px;
+    overflow: hidden;
+  }
+  header::before {
+    content:''; position:absolute; inset:0;
+    background: repeating-linear-gradient(90deg, transparent, transparent 120px, rgba(0,212,255,0.025) 120px, rgba(0,212,255,0.025) 121px);
+    pointer-events: none;
+  }
+  .logo { font-family: var(--hd); font-size: 14px; color: var(--accent); letter-spacing: 3px; white-space: nowrap; }
+  .logo span { color: var(--accent2); }
+  .hsep { width: 1px; height: 28px; background: var(--border2); flex-shrink: 0; }
+  .hstat { display: flex; flex-direction: column; gap: 1px; min-width: 70px; }
+  .hstat-lbl { font-size: 8px; color: var(--textdim); letter-spacing: 1px; text-transform: uppercase; }
+  .hstat-val { font-family: var(--mono); font-size: 12px; color: var(--green); }
+  .hstat-val.warn  { color: var(--yellow); }
+  .hstat-val.alarm { color: var(--red); animation: blink 1s step-end infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .h-spacer { flex: 1; }
+  .clock { font-family: var(--mono); font-size: 11px; color: var(--textdim); }
+  .mode-badge {
+    font-family: var(--hd); font-size: 9px; letter-spacing: 2px;
+    padding: 4px 10px; border-radius: 2px; white-space: nowrap;
+    background: rgba(0,255,157,0.08); border: 1px solid var(--green); color: var(--green);
+  }
+  .mode-badge.startup { background: rgba(255,215,0,0.08); border-color: var(--yellow); color: var(--yellow); }
+  .mode-badge.trip    { background: rgba(255,51,102,0.12); border-color: var(--red); color: var(--red); animation: blink 0.5s step-end infinite; }
+  .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 6px var(--red); flex-shrink: 0; }
+  .conn-dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+  /* ─── PAGE WRAPPER ────────────────────────── */
+  .page { display: flex; flex-direction: column; gap: 3px; padding: 3px; }
+
+  /* ─── TOP ROW: 3-column layout ───────────── */
+  .top-row {
+    display: grid;
+    grid-template-columns: 230px 1fr 260px;
+    gap: 3px;
+    min-height: 480px;
+  }
+
+  /* ─── CENTER MIMIC ───────────────────────── */
+  .center-wrap {
+    position: relative;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 75%, rgba(0,60,100,0.07) 0%, transparent 70%);
+    min-height: 480px;
+  }
+  #mimic { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* ─── BOTTOM ROW: charts ─────────────────── */
+  .bottom-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 210px 200px;
+    gap: 3px;
+    min-height: 320px;
+  }
+
+  /* ─── PANEL BASE ─────────────────────────── */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .ptitle {
+    font-family: var(--hd); font-size: 8px; letter-spacing: 2px;
+    color: var(--textdim); text-transform: uppercase;
+    padding: 7px 12px 6px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(0,0,0,0.25);
+    flex-shrink: 0;
+  }
+  .ptitle .ac { color: var(--accent); }
+  .ptitle .fr { float: right; }
+
+  /* ─── LEFT SIDEBAR ───────────────────────── */
+  .left-col { display: flex; flex-direction: column; gap: 3px; }
+
+  /* Control buttons */
+  .ctrl-btns { padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .ctrl-btn {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 9px 12px;
+    background: rgba(0,212,255,0.04); border: 1px solid var(--border2);
+    color: var(--text); font-family: var(--ui); font-size: 12px; font-weight: 600;
+    letter-spacing: 1px; text-align: left; cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
+    text-transform: uppercase; border-radius: 1px; position: relative; overflow: hidden;
+  }
+  .ctrl-btn .btn-icon { font-size: 13px; flex-shrink: 0; }
+  .ctrl-btn .btn-label { flex: 1; }
+  .ctrl-btn .btn-status {
+    font-size: 8px; font-family: var(--mono); letter-spacing: 0px;
+    opacity: 0; transition: opacity 0.2s; white-space: nowrap;
+  }
+  .ctrl-btn:hover  { background: rgba(0,212,255,0.1); border-color: var(--accent); color: var(--accent); }
+  .ctrl-btn:active { transform: scale(0.98); }
+  .ctrl-btn:disabled { cursor: not-allowed; opacity: 0.6; }
+
+  /* Loading spinner on button */
+  .ctrl-btn.loading {
+    pointer-events: none; opacity: 0.75;
+  }
+  .ctrl-btn.loading .btn-icon { animation: spin 0.8s linear infinite; display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ctrl-btn.loading .btn-status { opacity: 1; color: var(--textdim); }
+
+  /* Success flash */
+  .ctrl-btn.flash-ok {
+    background: rgba(0,255,157,0.15) !important;
+    border-color: var(--green) !important;
+    box-shadow: 0 0 12px rgba(0,255,157,0.25);
+  }
+  .ctrl-btn.flash-ok .btn-status { opacity: 1; color: var(--green); }
+
+  /* Error flash */
+  .ctrl-btn.flash-err {
+    background: rgba(255,51,102,0.15) !important;
+    border-color: var(--red) !important;
+    box-shadow: 0 0 12px rgba(255,51,102,0.25);
+  }
+  .ctrl-btn.flash-err .btn-status { opacity: 1; color: var(--red); }
+
+  /* Warn flash */
+  .ctrl-btn.flash-warn {
+    background: rgba(255,215,0,0.15) !important;
+    border-color: var(--yellow) !important;
+    box-shadow: 0 0 12px rgba(255,215,0,0.2);
+  }
+  .ctrl-btn.flash-warn .btn-status { opacity: 1; color: var(--yellow); }
+
+  .ctrl-btn.warn   { border-color: #4a3a00; color: var(--yellow); background: rgba(255,215,0,0.04); }
+  .ctrl-btn.warn:hover { background: rgba(255,215,0,0.1); border-color: var(--yellow); }
+  .ctrl-btn.danger { border-color: #5a1a2a; color: var(--red); background: rgba(255,51,102,0.04); }
+  .ctrl-btn.danger:hover { background: rgba(255,51,102,0.12); border-color: var(--red); }
+  .ctrl-btn.ok     { border-color: #1a4a2a; color: var(--green); background: rgba(0,255,157,0.04); }
+  .ctrl-btn.ok:hover { background: rgba(0,255,157,0.1); border-color: var(--green); }
+
+  /* Active state (column is RUNNING) */
+  .ctrl-btn.active-state {
+    background: rgba(0,255,157,0.08) !important;
+    border-color: var(--green) !important;
+    color: var(--green) !important;
+    box-shadow: inset 0 0 0 1px rgba(0,255,157,0.15);
+  }
+  .ctrl-btn.active-state .btn-status { opacity: 1 !important; color: var(--green); }
+
+  /* Command log */
+  .cmd-log {
+    padding: 4px 8px 6px;
+    border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 2px;
+    max-height: 68px; overflow: hidden;
+  }
+  .cmd-log-title { font-size: 7px; color: var(--textdim); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 2px; }
+  .cmd-entry {
+    display: flex; gap: 5px; align-items: center;
+    font-family: var(--mono); font-size: 9px; line-height: 1.3;
+    opacity: 0; animation: fadeIn 0.3s forwards;
+  }
+  @keyframes fadeIn { to { opacity: 1; } }
+  .cmd-entry .cmd-ts  { color: var(--textdim); flex-shrink: 0; }
+  .cmd-entry .cmd-txt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmd-entry.log-ok   .cmd-txt { color: var(--green); }
+  .cmd-entry.log-err  .cmd-txt { color: var(--red); }
+  .cmd-entry.log-warn .cmd-txt { color: var(--yellow); }
+  .cmd-entry.log-info .cmd-txt { color: var(--accent); }
+
+  /* Equipment rings */
+  .eq-grid { padding: 10px 8px; display: flex; justify-content: space-around; align-items: flex-start; gap: 6px; }
+  .eq-item { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .eq-ring { position: relative; width: 58px; height: 58px; flex-shrink: 0; }
+  .eq-ring svg { width: 58px; height: 58px; transform: rotate(-90deg); }
+  .eq-ring-val {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 10px; color: var(--green);
+  }
+  .eq-ring-val.warn { color: var(--yellow); }
+  .eq-ring-val.crit { color: var(--red); }
+  .eq-lbl { font-size: 9px; color: var(--textdim); text-align: center; letter-spacing: 1px; }
+
+  /* ML Panel */
+  .ml-inner { padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .fault-badge {
+    display: inline-block; padding: 3px 8px;
+    font-size: 10px; font-weight: 700; letter-spacing: 1px; font-family: var(--mono);
+    background: rgba(0,255,157,0.08); border: 1px solid var(--green); color: var(--green);
+    border-radius: 2px; align-self: flex-start;
+  }
+  .fault-badge.anomaly { background: rgba(255,51,102,0.1); border-color: var(--red); color: var(--red); }
+  .fault-badge.warn    { background: rgba(255,215,0,0.1); border-color: var(--yellow); color: var(--yellow); }
+  .ml-row { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.04); gap: 8px; }
+  .ml-lbl  { font-size: 9px; color: var(--textdim); letter-spacing: 0.5px; }
+  .ml-val  { font-family: var(--mono); font-size: 11px; color: var(--text); }
+  .conf-bar { height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .conf-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.5s; }
+  .ml-note { font-size: 9px; color: var(--textdim); line-height: 1.4; padding: 4px 0 0; }
+  .scan-btn {
+    margin-top: 4px; width: 100%; padding: 7px;
+    font-family: var(--hd); font-size: 8px; letter-spacing: 2px;
+    background: rgba(199,125,255,0.06); border: 1px solid rgba(199,125,255,0.3);
+    color: var(--purple); cursor: pointer; text-transform: uppercase;
+    transition: all 0.15s; border-radius: 1px;
+  }
+  .scan-btn:hover { background: rgba(199,125,255,0.14); border-color: var(--purple); }
+  .scan-btn:active { transform: scale(0.98); }
+  .scan-result { font-family: var(--mono); font-size: 10px; min-height: 18px; }
+
+  /* Sensor quality */
+  .sq-inner { padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; }
+  .sq-row { display: flex; align-items: center; gap: 6px; }
+  .sq-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .sq-name { flex: 1; font-size: 10px; color: var(--textdim); }
+  .sq-st { font-size: 9px; font-family: var(--mono); }
+
+
+
+  /* ─── RIGHT SIDEBAR ──────────────────────── */
+  .right-col { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; }
+  .right-col::-webkit-scrollbar { width: 3px; }
+  .right-col::-webkit-scrollbar-thumb { background: var(--border2); }
+
+  /* Variable cards */
+  .var-grid { padding: 7px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .var-card {
+    background: rgba(0,0,0,0.35); border: 1px solid var(--border);
+    padding: 7px 8px; border-radius: 1px; transition: border-color 0.3s;
+  }
+  .var-card.alarm-active { border-color: var(--red); box-shadow: 0 0 8px rgba(255,51,102,0.15); }
+  .var-card-lbl  { font-size: 8px; color: var(--textdim); letter-spacing: 0.5px; margin-bottom: 2px; }
+  .var-card-val  { font-family: var(--mono); font-size: 17px; color: var(--accent); line-height: 1; }
+  .var-card-val.alarm-val { color: var(--red); }
+  .var-card-val.warn-val  { color: var(--yellow); }
+  .var-card-unit { font-size: 8px; color: var(--textdim); margin-top: 1px; }
+  .var-bar       { height: 2px; background: var(--border); margin-top: 5px; border-radius: 1px; overflow: hidden; }
+  .var-bar-fill  { height: 100%; background: var(--accent); border-radius: 1px; transition: width 0.4s; }
+  .var-bar-fill.alarm-fill { background: var(--red); }
+  .var-bar-fill.warn-fill  { background: var(--yellow); }
+
+  /* Alarm list */
+  .alarm-inner { padding: 6px; overflow-y: auto; max-height: 200px; display: flex; flex-direction: column; gap: 3px; }
+  .alarm-inner::-webkit-scrollbar { width: 3px; }
+  .alarm-inner::-webkit-scrollbar-thumb { background: var(--border2); }
+  .alarm-item {
+    display: flex; gap: 6px; align-items: flex-start;
+    padding: 5px 7px; border-radius: 1px;
+    background: rgba(255,51,102,0.04); border-left: 2px solid var(--red);
+    font-size: 10px;
+  }
+  .alarm-item.warn { background: rgba(255,215,0,0.04); border-color: var(--yellow); }
+  .alarm-time { font-family: var(--mono); color: var(--textdim); white-space: nowrap; }
+  .alarm-text { color: var(--text); }
+  .no-data { color: var(--textdim); font-size: 10px; padding: 10px; text-align: center; }
+
+  /* Fault dist */
+  .fd-inner { padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+  .fd-row   { display: flex; align-items: center; gap: 6px; }
+  .fd-name  { font-size: 9px; color: var(--textdim); width: 76px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fd-bar   { flex: 1; height: 8px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .fd-fill  { height: 100%; background: var(--accent2); border-radius: 2px; transition: width 0.5s; }
+  .fd-count { font-family: var(--mono); font-size: 9px; color: var(--textdim); width: 24px; text-align: right; }
+
+  /* ─── TREND CHARTS ───────────────────────── */
+  .trend-panel { position: relative; display: flex; flex-direction: column; }
+  .trend-canvas-wrap { flex: 1; padding: 4px 8px 6px; min-height: 0; }
+  canvas.trend { width: 100%; height: 100%; display: block; }
+  .time-btns { display: inline-flex; gap: 3px; }
+  .time-btn {
+    padding: 2px 7px; font-size: 9px; font-family: var(--mono);
+    background: transparent; border: 1px solid var(--border2); color: var(--textdim);
+    cursor: pointer; border-radius: 1px; transition: all 0.15s;
+  }
+  .time-btn:hover, .time-btn.active { background: rgba(0,212,255,0.08); border-color: var(--accent); color: var(--accent); }
+
+  /* ─── KPI PANEL ──────────────────────────── */
+  .kpi-inner { padding: 10px 10px; display: flex; flex-direction: column; gap: 10px; }
+  .kpi-item  { display: flex; flex-direction: column; gap: 3px; }
+  .kpi-lbl   { font-size: 9px; color: var(--textdim); letter-spacing: 1px; text-transform: uppercase; }
+  .kpi-val   { font-family: var(--mono); font-size: 20px; color: var(--purple); line-height: 1; }
+  .kpi-bar   { height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .kpi-fill  { height: 100%; background: var(--purple); border-radius: 2px; transition: width 0.5s; }
+  .kpi-ts    { font-family: var(--mono); font-size: 8px; color: var(--textdim); }
+
+  /* ─── TRAY PROFILE ───────────────────────── */
+  .tray-wrap { flex: 1; padding: 4px 8px 6px; min-height: 0; }
+  #tray-canvas { width: 100%; height: 100%; display: block; }
+
+  /* ─── LOADING OVERLAY ────────────────────── */
+  #loading {
+    position: fixed; inset: 0; z-index: 200;
+    background: var(--bg); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 16px;
+    transition: opacity 0.5s;
+  }
+  #loading.hide { opacity: 0; pointer-events: none; }
+  .loader-title { font-family: var(--hd); font-size: 16px; color: var(--accent); letter-spacing: 4px; }
+  .loader-bar   { width: 240px; height: 2px; background: var(--border); border-radius: 1px; overflow: hidden; }
+  .loader-fill  { height: 100%; background: var(--accent); animation: load-in 2s ease-in forwards; }
+  @keyframes load-in { from{width:0} to{width:100%} }
+  .loader-sub   { font-family: var(--mono); font-size: 10px; color: var(--textdim); letter-spacing: 2px; }
+
+  /* ─── TOAST ──────────────────────────────── */
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(8px);
+    background: #0d1f30; border: 1px solid var(--accent); color: var(--accent);
+    font-family: var(--mono); font-size: 12px; padding: 10px 22px;
+    border-radius: 2px; z-index: 300; opacity: 0;
+    transition: opacity 0.25s, transform 0.25s;
+    pointer-events: none; white-space: nowrap;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.6);
+    letter-spacing: 0.5px;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.err  { border-color: var(--red); color: var(--red); background: #1a0a10; box-shadow: 0 0 20px rgba(255,51,102,0.2); }
+  #toast.ok   { border-color: var(--green); color: var(--green); background: #081a10; box-shadow: 0 0 20px rgba(0,255,157,0.15); }
+  #toast.warn { border-color: var(--yellow); color: var(--yellow); background: #1a1500; }
+
+  /* ─── FAULT DIALOG ───────────────────────── */
+  #fault-dialog {
+    display: none; position: fixed; inset: 0; z-index: 150;
+    background: rgba(0,0,0,0.75); align-items: center; justify-content: center;
+  }
+  .fd-box {
+    background: var(--panel); border: 1px solid var(--accent2);
+    padding: 20px; width: 290px;
+  }
+  .fd-title { font-family: var(--hd); font-size: 10px; letter-spacing: 2px; color: var(--accent2); margin-bottom: 12px; }
+  select {
+    width: 100%; padding: 8px; background: var(--bg); border: 1px solid var(--border2);
+    color: var(--text); font-family: var(--mono); font-size: 11px; margin-bottom: 12px;
+    border-radius: 1px; cursor: pointer;
+  }
+  .fd-btns { display: flex; gap: 8px; }
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loading">
+  <div class="loader-title">DISTILLATION TWIN</div>
+  <div class="loader-bar"><div class="loader-fill"></div></div>
+  <div class="loader-sub" id="loader-msg">CONNECTING TO API…</div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">DIST<span>//</span>TWIN <span style="font-size:8px;letter-spacing:1px;color:var(--textdim)">v3.0</span></div>
+  <div class="hsep"></div>
+  <div class="hstat"><div class="hstat-lbl">Pressure</div><div class="hstat-val" id="h-pressure">—</div></div>
+  <div class="hstat"><div class="hstat-lbl">Bot Temp</div><div class="hstat-val" id="h-bottemp">—</div></div>
+  <div class="hstat"><div class="hstat-lbl">Purity</div><div class="hstat-val" id="h-purity">—</div></div>
+  <div class="hstat"><div class="hstat-lbl">Feed Flow</div><div class="hstat-val" id="h-feed">—</div></div>
+  <div class="hstat"><div class="hstat-lbl">Alarms</div><div class="hstat-val" id="h-alarms">0</div></div>
+  <div class="h-spacer"></div>
+  <div class="clock" id="clock">--:--:--</div>
+  <div class="hsep"></div>
+  <div id="mode-badge" class="mode-badge">NORMAL</div>
+  <div class="hsep"></div>
+  <div id="conn-dot" class="conn-dot" title="API Offline"></div>
+</header>
+
+<!-- PAGE -->
+<div class="page">
+
+  <!-- TOP ROW -->
+  <div class="top-row">
+
+    <!-- LEFT COL -->
+    <div class="left-col">
+
+      <!-- Plant Controls -->
+      <div class="panel">
+        <div class="ptitle"><span class="ac">◈</span> PLANT CONTROLS</div>
+        <div class="ctrl-btns">
+          <button id="btn-start"    class="ctrl-btn ok"     onclick="sendCmd('start',this)">
+            <span class="btn-icon">▶</span>
+            <span class="btn-label">Start Column</span>
+            <span class="btn-status" id="bst-start"></span>
+          </button>
+          <button id="btn-shutdown" class="ctrl-btn warn"   onclick="sendCmd('shutdown',this)">
+            <span class="btn-icon">⬛</span>
+            <span class="btn-label">Shutdown</span>
+            <span class="btn-status" id="bst-shutdown"></span>
+          </button>
+          <button id="btn-fault"    class="ctrl-btn warn"   onclick="openFaultDialog()">
+            <span class="btn-icon">⚡</span>
+            <span class="btn-label">Inject Fault</span>
+            <span class="btn-status" id="bst-fault"></span>
+          </button>
+          <button id="btn-trip"     class="ctrl-btn danger" onclick="sendCmd('emergency_trip',this)">
+            <span class="btn-icon">🚨</span>
+            <span class="btn-label">Emergency Trip</span>
+            <span class="btn-status" id="bst-trip"></span>
+          </button>
+          <button id="btn-reset"    class="ctrl-btn"        onclick="sendCmd('reset_alarms',this)">
+            <span class="btn-icon">✓</span>
+            <span class="btn-label">Reset Alarms</span>
+            <span class="btn-status" id="bst-reset"></span>
+          </button>
+        </div>
+        <!-- Command Log -->
+        <div class="cmd-log">
+          <div class="cmd-log-title">Command Log</div>
+          <div id="cmd-log-entries"></div>
+        </div>
+      </div>
+
+      <!-- Equipment Health -->
+      <div class="panel">
+        <div class="ptitle"><span class="ac">◈</span> EQUIPMENT HEALTH</div>
+        <div class="eq-grid">
+          <div class="eq-item">
+            <div class="eq-ring">
+              <svg viewBox="0 0 58 58" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="29" cy="29" r="24" fill="none" stroke="#162435" stroke-width="4.5"/>
+                <circle id="eq-pump-arc" cx="29" cy="29" r="24" fill="none" stroke="#00ff9d" stroke-width="4.5"
+                  stroke-dasharray="150.8 150.8" stroke-linecap="round"/>
+              </svg>
+              <div class="eq-ring-val" id="eq-pump-val">—</div>
+            </div>
+            <div class="eq-lbl">PUMP</div>
+          </div>
+          <div class="eq-item">
+            <div class="eq-ring">
+              <svg viewBox="0 0 58 58" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="29" cy="29" r="24" fill="none" stroke="#162435" stroke-width="4.5"/>
+                <circle id="eq-valve-arc" cx="29" cy="29" r="24" fill="none" stroke="#00ff9d" stroke-width="4.5"
+                  stroke-dasharray="150.8 150.8" stroke-linecap="round"/>
+              </svg>
+              <div class="eq-ring-val" id="eq-valve-val">—</div>
+            </div>
+            <div class="eq-lbl">VALVE</div>
+          </div>
+          <div class="eq-item">
+            <div class="eq-ring">
+              <svg viewBox="0 0 58 58" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="29" cy="29" r="24" fill="none" stroke="#162435" stroke-width="4.5"/>
+                <circle id="eq-heater-arc" cx="29" cy="29" r="24" fill="none" stroke="#00ff9d" stroke-width="4.5"
+                  stroke-dasharray="150.8 150.8" stroke-linecap="round"/>
+              </svg>
+              <div class="eq-ring-val" id="eq-heater-val">—</div>
+            </div>
+            <div class="eq-lbl">HEATER</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ML Diagnostics -->
+      <div class="panel">
+        <div class="ptitle"><span class="ac">◈</span> ML DIAGNOSTICS</div>
+        <div class="ml-inner">
+          <div id="fault-badge" class="fault-badge">NORMAL</div>
+          <div class="ml-row">
+            <div class="ml-lbl">Fault Label</div>
+            <div class="ml-val" id="ml-fault-label">—</div>
+          </div>
+          <div class="ml-row">
+            <div class="ml-lbl">Anomaly Score</div>
+            <div class="ml-val" id="ml-anomaly-score">—</div>
+          </div>
+          <div class="ml-row">
+            <div class="ml-lbl">Alarm Count</div>
+            <div class="ml-val" id="ml-confidence">0</div>
+          </div>
+          <div class="conf-bar"><div class="conf-fill" id="ml-conf-bar" style="width:0%"></div></div>
+          <div class="ml-note">
+            <b style="color:var(--textdim)">Fault Label</b> — live tag from sim.py (NORMAL/HIGH_PRESSURE/OVERHEAT…)<br>
+            <b style="color:var(--textdim)">Anomaly Score</b> — from Isolation Forest; click scan to update<br>
+            <b style="color:var(--textdim)">To enable ML:</b> run <code style="color:var(--accent);font-size:8px">python model.py --minutes 60</code>
+          </div>
+          <button class="scan-btn" onclick="runAnomalyScan()">⊙ RUN ANOMALY SCAN</button>
+          <div class="scan-result" id="scan-result"></div>
+        </div>
+      </div>
+
+      <!-- Sensor Quality -->
+      <div class="panel">
+        <div class="ptitle"><span class="ac">◈</span> SENSOR HEALTH</div>
+        <div class="sq-inner" id="sensor-quality">
+          <div class="no-data">Connecting…</div>
+        </div>
+      </div>
+
+    </div><!-- /left-col -->
+
+    <!-- CENTER MIMIC -->
+    <div class="center-wrap">
+      <canvas id="mimic"></canvas>
+    </div>
+
+    <!-- RIGHT COL -->
+    <div class="right-col">
+
+      <!-- Live Variables -->
+      <div class="panel">
+        <div class="ptitle"><span class="ac">◈</span> LIVE VARIABLES</div>
+        <div class="var-grid">
+          <div class="var-card" id="vc-pressure">
+            <div class="var-card-lbl">PRESSURE</div>
+            <div class="var-card-val" id="vv-pressure">—</div>
+            <div class="var-card-unit">bar</div>
+            <div class="var-bar"><div class="var-bar-fill" id="vb-pressure" style="width:0%"></div></div>
+          </div>
+          <div class="var-card" id="vc-bottemp">
+            <div class="var-card-lbl">BOT TEMP</div>
+            <div class="var-card-val" id="vv-bottemp">—</div>
+            <div class="var-card-unit">°C</div>
+            <div class="var-bar"><div class="var-bar-fill" id="vb-bottemp" style="width:0%"></div></div>
+          </div>
+          <div class="var-card" id="vc-toptemp">
+            <div class="var-card-lbl">TOP TEMP</div>
+            <div class="var-card-val" id="vv-toptemp">—</div>
+            <div class="var-card-unit">°C</div>
+            <div class="var-bar"><div class="var-bar-fill" id="vb-toptemp" style="width:0%"></div></div>
+          </div>
+          <div class="var-card" id="vc-level">
+            <div class="var-card-lbl">LIQUID LVL</div>
+            <div class="var-card-val" id="vv-level">—</div>
+            <div class="var-card-unit">%</div>
+            <div class="var-bar"><div class="var-bar-fill" id="vb-level" style="width:0%"></div></div>
+          </div>
+          <div class="var-card" id="vc-purity">
+            <div class="var-card-lbl">PURITY</div>
+            <div class="var-card-val" id="vv-purity">—</div>
+            <div class="var-card-unit">%</div>
+            <div class="var-bar"><div class="var-bar-fill" id="vb-purity" style="width:0%"></div></div>
+          </div>
+          <div class="var-card" id="vc-feedflow">
+            <div class="var-card-lbl">FEED FLOW</div>
+            <div class="var-card-val" id="vv-feedflow">—</div>
+            <div class="var-card-unit">kg/h</div>
+            <div class="var-bar"><div class="var-bar-fill" id="vb-feedflow" style="width:0%"></div></div>
+          </div>
+          <div class="var-card" id="vc-reflux">
+            <div class="var-card-lbl">REFLUX</div>
+            <div class="var-card-val" id="vv-reflux">—</div>
+            <div class="var-card-unit">kg/h</div>
+            <div class="var-bar"><div class="var-bar-fill" id="vb-reflux" style="width:0%"></div></div>
+          </div>
+          <div class="var-card" id="vc-product">
+            <div class="var-card-lbl">PRODUCT</div>
+            <div class="var-card-val" id="vv-product">—</div>
+            <div class="var-card-unit">kg/h</div>
+            <div class="var-bar"><div class="var-bar-fill" id="vb-product" style="width:0%"></div></div>
+          </div>
+          <div class="var-card" id="vc-valve">
+            <div class="var-card-lbl">VALVE POS</div>
+            <div class="var-card-val" id="vv-valve">—</div>
+            <div class="var-card-unit">%</div>
+            <div class="var-bar"><div class="var-bar-fill" id="vb-valve" style="width:0%"></div></div>
+          </div>
+          <div class="var-card" id="vc-heater">
+            <div class="var-card-lbl">HTR POWER</div>
+            <div class="var-card-val" id="vv-heater">—</div>
+            <div class="var-card-unit">%</div>
+            <div class="var-bar"><div class="var-bar-fill" id="vb-heater" style="width:0%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Alarms -->
+      <div class="panel">
+        <div class="ptitle"><span class="ac">◈</span> ACTIVE ALARMS</div>
+        <div class="alarm-inner" id="alarm-list">
+          <div class="no-data">No active alarms</div>
+        </div>
+      </div>
+
+      <!-- Fault History -->
+      <div class="panel">
+        <div class="ptitle"><span class="ac">◈</span> FAULT HISTORY</div>
+        <div class="fd-inner" id="fault-dist">
+          <div class="no-data">Loading…</div>
+        </div>
+      </div>
+
+    </div><!-- /right-col -->
+
+  </div><!-- /top-row -->
+
+  <!-- BOTTOM ROW -->
+  <div class="bottom-row">
+
+    <!-- Pressure & Temperatures (dual-axis) -->
+    <div class="panel trend-panel">
+      <div class="ptitle">
+        <span class="ac">◈</span> PRESSURE &amp; TEMPERATURE
+        <span class="fr">
+          <span class="time-btns">
+            <button class="time-btn" data-min="1"    onclick="setRange(1,this)">1m</button>
+            <button class="time-btn active" data-min="30" onclick="setRange(30,this)">30m</button>
+            <button class="time-btn" data-min="60"   onclick="setRange(60,this)">1h</button>
+            <button class="time-btn" data-min="1440" onclick="setRange(1440,this)">24h</button>
+          </span>
+        </span>
+      </div>
+      <div class="trend-canvas-wrap"><canvas class="trend" id="trend-pt"></canvas></div>
+    </div>
+
+    <!-- Flow Rates -->
+    <div class="panel trend-panel">
+      <div class="ptitle"><span class="ac">◈</span> FLOW RATES</div>
+      <div class="trend-canvas-wrap"><canvas class="trend" id="trend-fl"></canvas></div>
+    </div>
+
+    <!-- Purity & Level -->
+    <div class="panel trend-panel">
+      <div class="ptitle"><span class="ac">◈</span> PURITY &amp; LEVEL</div>
+      <div class="trend-canvas-wrap"><canvas class="trend" id="trend-pl"></canvas></div>
+    </div>
+
+    <!-- KPI Dashboard -->
+    <div class="panel">
+      <div class="ptitle"><span class="ac">◈</span> KPI DASHBOARD</div>
+      <div class="kpi-inner">
+        <div class="kpi-item">
+          <div class="kpi-lbl">Energy Efficiency</div>
+          <div class="kpi-val" id="kpi-energy">—</div>
+          <div class="kpi-bar"><div class="kpi-fill" id="kpi-energy-bar" style="width:0%"></div></div>
+        </div>
+        <div class="kpi-item">
+          <div class="kpi-lbl">Column Efficiency</div>
+          <div class="kpi-val" id="kpi-column">—</div>
+          <div class="kpi-bar"><div class="kpi-fill" id="kpi-column-bar" style="width:0%"></div></div>
+        </div>
+        <div class="kpi-item">
+          <div class="kpi-lbl">Recovery Rate</div>
+          <div class="kpi-val" id="kpi-recovery">—</div>
+          <div class="kpi-bar"><div class="kpi-fill" id="kpi-recovery-bar" style="width:0%"></div></div>
+        </div>
+        <div class="kpi-ts">Updated: <span id="kpi-ts">—</span></div>
+      </div>
+    </div>
+
+    <!-- Tray Profile -->
+    <div class="panel">
+      <div class="ptitle"><span class="ac">◈</span> TRAY PROFILE</div>
+      <div class="tray-wrap"><canvas id="tray-canvas"></canvas></div>
+    </div>
+
+  </div><!-- /bottom-row -->
+
+<!-- ═══════════════════════════════════════════════════════════
+     DIGITAL TWIN FAULT VISUALIZER PANEL
+     Standalone panel — fully works without any backend API
+     ═══════════════════════════════════════════════════════════ -->
+<style>
+/* ─── DIGITAL TWIN PANEL ─────────────────────────── */
+.dt-section {
+  margin: 3px;
+  border: 1px solid var(--border2);
+  background: var(--panel);
+}
+.dt-section-title {
+  font-family: var(--hd); font-size: 9px; letter-spacing: 3px;
+  color: var(--accent); text-transform: uppercase;
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--border2);
+  background: rgba(0,212,255,0.04);
+  display: flex; align-items: center; gap: 8px;
+}
+.dt-section-title .dt-badge {
+  font-size: 8px; padding: 2px 8px; border-radius: 1px;
+  background: rgba(0,255,157,0.1); border: 1px solid var(--green);
+  color: var(--green); letter-spacing: 1px; margin-left: auto;
+}
+.dt-section-title .dt-badge.fault-active {
+  background: rgba(255,51,102,0.15); border-color: var(--red);
+  color: var(--red); animation: blink 0.8s step-end infinite;
+}
+
+.dt-inner {
+  display: grid;
+  grid-template-columns: 420px 1fr 260px;
+  gap: 3px;
+  padding: 3px;
+  min-height: 520px;
+}
+
+/* ─── LEFT: Column SVG ───────────────────────────── */
+.dt-column-wrap {
+  background: rgba(0,0,0,0.3);
+  border: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  min-height: 520px;
+}
+.dt-column-title {
+  font-family: var(--hd); font-size: 7px; letter-spacing: 2px;
+  color: var(--textdim); padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+}
+.dt-col-svg-wrap {
+  flex: 1; display: flex; align-items: stretch;
+  padding: 8px;
+}
+#dt-svg-col { width: 100%; height: 100%; min-height: 460px; }
+
+/* ─── MIDDLE: Fault controls ─────────────────────── */
+.dt-controls-wrap {
+  display: flex; flex-direction: column; gap: 3px;
+}
+
+.dt-fault-selector {
+  background: rgba(0,0,0,0.3); border: 1px solid var(--border);
+  padding: 12px;
+}
+.dt-fault-selector-title {
+  font-family: var(--hd); font-size: 7px; letter-spacing: 2px;
+  color: var(--textdim); margin-bottom: 10px; text-transform: uppercase;
+}
+.dt-fault-btn {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 9px 11px; margin-bottom: 4px;
+  background: rgba(255,107,53,0.04); border: 1px solid rgba(255,107,53,0.15);
+  color: var(--textdim); font-family: var(--ui); font-size: 11px;
+  font-weight: 600; letter-spacing: 0.5px; cursor: pointer;
+  transition: all 0.15s; text-align: left; border-radius: 1px;
+  text-transform: uppercase;
+}
+.dt-fault-btn:hover {
+  background: rgba(255,107,53,0.12); border-color: var(--accent2);
+  color: var(--accent2);
+}
+.dt-fault-btn.selected {
+  background: rgba(255,51,102,0.12); border-color: var(--red);
+  color: var(--red);
+}
+.dt-fault-btn .fb-icon { font-size: 14px; flex-shrink: 0; }
+.dt-fault-btn .fb-name { flex: 1; }
+.dt-fault-btn .fb-tag {
+  font-size: 7px; font-family: var(--mono); color: var(--textdim);
+  background: rgba(255,255,255,0.04); padding: 2px 5px;
+  border: 1px solid var(--border2); border-radius: 1px;
+}
+
+.dt-inject-btn {
+  width: 100%; padding: 11px; margin-top: 6px;
+  font-family: var(--hd); font-size: 9px; letter-spacing: 2px;
+  background: rgba(255,51,102,0.08); border: 1px solid rgba(255,51,102,0.4);
+  color: var(--red); cursor: pointer; text-transform: uppercase;
+  transition: all 0.15s; border-radius: 1px;
+}
+.dt-inject-btn:hover {
+  background: rgba(255,51,102,0.2); border-color: var(--red);
+  box-shadow: 0 0 16px rgba(255,51,102,0.2);
+}
+.dt-inject-btn:active { transform: scale(0.98); }
+.dt-inject-btn.injecting {
+  background: rgba(255,215,0,0.1); border-color: var(--yellow);
+  color: var(--yellow); animation: blink 0.4s step-end infinite;
+}
+.dt-clear-btn {
+  width: 100%; padding: 8px; margin-top: 4px;
+  font-family: var(--hd); font-size: 8px; letter-spacing: 2px;
+  background: rgba(0,255,157,0.04); border: 1px solid rgba(0,255,157,0.25);
+  color: var(--green); cursor: pointer; text-transform: uppercase;
+  transition: all 0.15s; border-radius: 1px;
+}
+.dt-clear-btn:hover { background: rgba(0,255,157,0.12); border-color: var(--green); }
+
+/* Effects description box */
+.dt-effects-box {
+  background: rgba(0,0,0,0.35); border: 1px solid var(--border);
+  padding: 10px 12px; flex: 1;
+}
+.dt-effects-title {
+  font-family: var(--hd); font-size: 7px; letter-spacing: 2px;
+  color: var(--textdim); margin-bottom: 8px; text-transform: uppercase;
+}
+.dt-effect-row {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.04);
+  font-size: 10px;
+}
+.dt-effect-row:last-child { border-bottom: none; }
+.dt-effect-var { font-family: var(--mono); color: var(--accent); min-width: 80px; font-size: 9px; }
+.dt-effect-dir { color: var(--textdim); min-width: 14px; font-size: 11px; }
+.dt-effect-dir.up   { color: var(--red); }
+.dt-effect-dir.down { color: var(--green); }
+.dt-effect-desc { color: var(--textdim); font-size: 9px; line-height: 1.4; }
+
+/* ─── RIGHT: Live readout during fault ───────────── */
+.dt-readout-wrap {
+  display: flex; flex-direction: column; gap: 3px;
+}
+.dt-status-panel {
+  background: rgba(0,0,0,0.35); border: 1px solid var(--border);
+  padding: 10px 12px;
+}
+.dt-status-title {
+  font-family: var(--hd); font-size: 7px; letter-spacing: 2px;
+  color: var(--textdim); margin-bottom: 10px; text-transform: uppercase;
+}
+.dt-status-label {
+  font-family: var(--hd); font-size: 18px; color: var(--green);
+  letter-spacing: 2px; margin-bottom: 4px; transition: color 0.3s;
+}
+.dt-status-label.fault { color: var(--red); }
+.dt-status-sub {
+  font-size: 9px; color: var(--textdim); font-family: var(--mono);
+  line-height: 1.6;
+}
+.dt-meter-row {
+  display: flex; flex-direction: column; gap: 2px; margin-top: 8px;
+}
+.dt-meter-item {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.03);
+}
+.dt-meter-name { font-size: 8px; color: var(--textdim); letter-spacing: 0.5px; min-width: 70px; }
+.dt-meter-val  { font-family: var(--mono); font-size: 11px; color: var(--accent); min-width: 50px; }
+.dt-meter-val.alarming { color: var(--red); animation: blink 1s step-end infinite; }
+.dt-meter-bar  { flex: 1; height: 3px; background: var(--border); border-radius: 1px; overflow: hidden; }
+.dt-meter-fill { height: 100%; background: var(--accent); border-radius: 1px; transition: width 0.8s, background 0.5s; }
+.dt-meter-fill.warn { background: var(--yellow); }
+.dt-meter-fill.alarm { background: var(--red); }
+
+.dt-event-log {
+  background: rgba(0,0,0,0.35); border: 1px solid var(--border);
+  flex: 1; display: flex; flex-direction: column; overflow: hidden;
+}
+.dt-event-log-title {
+  font-family: var(--hd); font-size: 7px; letter-spacing: 2px;
+  color: var(--textdim); padding: 7px 10px;
+  border-bottom: 1px solid var(--border); background: rgba(0,0,0,0.2);
+}
+.dt-event-entries {
+  flex: 1; overflow-y: auto; padding: 4px 8px 8px;
+  display: flex; flex-direction: column; gap: 3px;
+  max-height: 240px;
+}
+.dt-event-entries::-webkit-scrollbar { width: 3px; }
+.dt-event-entries::-webkit-scrollbar-thumb { background: var(--border2); }
+.dt-event-entry {
+  font-family: var(--mono); font-size: 9px; line-height: 1.4;
+  display: flex; gap: 6px; padding: 2px 0;
+  animation: fadeIn 0.3s forwards;
+}
+.dt-evt-ts   { color: var(--textdim); flex-shrink: 0; }
+.dt-evt-txt  { color: var(--text); }
+.dt-evt-txt.err  { color: var(--red); }
+.dt-evt-txt.warn { color: var(--yellow); }
+.dt-evt-txt.ok   { color: var(--green); }
+.dt-evt-txt.info { color: var(--accent); }
+</style>
+
+<!-- THE PANEL -->
+<div class="dt-section">
+  <div class="dt-section-title">
+    ◈ DIGITAL TWIN — FAULT VISUALIZER
+    <span style="font-size:9px;color:var(--textdim);font-family:var(--mono);margin-left:8px;letter-spacing:0">
+      Standalone simulation · no backend required
+    </span>
+    <span class="dt-badge" id="dt-status-badge">STANDBY</span>
+  </div>
+
+  <div class="dt-inner">
+
+    <!-- LEFT: SVG Distillation Column -->
+    <div class="dt-column-wrap">
+      <div class="dt-column-title">
+        <span style="color:var(--accent)">◈</span> COLUMN C-101 — LIVE PROCESS VIEW
+        <span style="margin-left:auto;font-family:var(--mono);font-size:8px;color:var(--textdim)" id="dt-sim-time">SIM TIME: 00:00</span>
+      </div>
+      <div class="dt-col-svg-wrap">
+        <svg id="dt-svg-col" viewBox="0 0 420 480" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="dt-col-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(0,140,200,0.18)"/>
+              <stop offset="40%" stop-color="rgba(80,80,190,0.12)"/>
+              <stop offset="70%" stop-color="rgba(180,70,0,0.16)"/>
+              <stop offset="100%" stop-color="rgba(240,45,0,0.25)"/>
+            </linearGradient>
+            <linearGradient id="dt-liq-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(0,170,255,0.25)"/>
+              <stop offset="100%" stop-color="rgba(0,100,200,0.08)"/>
+            </linearGradient>
+            <linearGradient id="dt-cond-grad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="rgba(0,100,180,0.3)"/>
+              <stop offset="100%" stop-color="rgba(0,60,120,0.1)"/>
+            </linearGradient>
+            <linearGradient id="dt-reb-grad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="rgba(200,60,0,0.3)"/>
+              <stop offset="100%" stop-color="rgba(120,30,0,0.1)"/>
+            </linearGradient>
+            <filter id="dt-glow-red">
+              <feGaussianBlur stdDeviation="3" result="blur"/>
+              <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+            <filter id="dt-glow-cyan">
+              <feGaussianBlur stdDeviation="2" result="blur"/>
+              <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+
+          <!-- ── CONDENSER (top) ── -->
+          <rect id="dt-condenser" x="115" y="18" width="190" height="36" rx="3"
+            fill="url(#dt-cond-grad)" stroke="#1e3450" stroke-width="1.2"/>
+          <text x="210" y="32" text-anchor="middle" font-family="Orbitron,monospace"
+            font-size="7" fill="#4a7090" letter-spacing="1">CONDENSER</text>
+          <text id="dt-cond-temp" x="210" y="46" text-anchor="middle"
+            font-family="Share Tech Mono,monospace" font-size="8" fill="#00d4ff">78°C</text>
+
+          <!-- Cooling water pipes on condenser -->
+          <rect x="115" y="10" width="8" height="10" rx="1" fill="rgba(0,150,255,0.2)" stroke="#1e3450" stroke-width="0.8"/>
+          <rect x="297" y="10" width="8" height="10" rx="1" fill="rgba(0,150,255,0.2)" stroke="#1e3450" stroke-width="0.8"/>
+          <text x="119" y="8" text-anchor="middle" font-family="Share Tech Mono,monospace" font-size="6" fill="#2a5a8a">CW</text>
+          <text x="301" y="8" text-anchor="middle" font-family="Share Tech Mono,monospace" font-size="6" fill="#2a5a8a">CW</text>
+
+          <!-- Reflux pipe (condenser → column top left) -->
+          <line x1="150" y1="54" x2="150" y2="80" stroke="#1e3450" stroke-width="2.5"/>
+          <polygon points="146,78 150,86 154,78" fill="#1e3450"/>
+          <text x="138" y="70" text-anchor="end" font-family="Share Tech Mono,monospace"
+            font-size="7" fill="#4a7090">REFLUX</text>
+
+          <!-- Top product pipe (condenser → right) -->
+          <line x1="270" y1="36" x2="340" y2="36" stroke="#1e3450" stroke-width="2"/>
+          <polygon points="336,32 344,36 336,40" fill="#00d4ff"/>
+          <text id="dt-top-prod" x="344" y="40" font-family="Share Tech Mono,monospace"
+            font-size="8" fill="#00d4ff">TOP: —</text>
+
+          <!-- ── COLUMN BODY ── -->
+          <rect id="dt-col-body" x="150" y="80" width="120" height="280" rx="3"
+            fill="url(#dt-col-grad)" stroke="#1e3450" stroke-width="1.5"/>
+
+          <!-- Pressure indicator on column -->
+          <text id="dt-pressure-lbl" x="168" y="96" font-family="Share Tech Mono,monospace"
+            font-size="8" fill="#00d4ff">P: 2.1 bar</text>
+
+          <!-- Trays (5 trays at different heights) -->
+          <g id="dt-trays">
+            <!-- T1 top tray -->
+            <line id="dt-tray1" x1="152" y1="112" x2="268" y2="112" stroke="#1a6a9a" stroke-width="1.8"/>
+            <text x="272" y="115" font-family="Share Tech Mono,monospace" font-size="7" id="dt-t1-lbl" fill="#4a9aaa">T1: 90°</text>
+            <!-- T5 -->
+            <line id="dt-tray5" x1="152" y1="158" x2="268" y2="158" stroke="#2a5a8a" stroke-width="1.8"/>
+            <text x="272" y="161" font-family="Share Tech Mono,monospace" font-size="7" id="dt-t5-lbl" fill="#5a8aaa">T5: 120°</text>
+            <!-- T10 middle - feed tray -->
+            <line id="dt-tray10" x1="152" y1="218" x2="268" y2="218" stroke="#5a4a1a" stroke-width="2"/>
+            <text x="272" y="221" font-family="Share Tech Mono,monospace" font-size="7" id="dt-t10-lbl" fill="#aa8a3a">T10: 195°</text>
+            <!-- T15 -->
+            <line id="dt-tray15" x1="152" y1="278" x2="268" y2="278" stroke="#8a3a1a" stroke-width="1.8"/>
+            <text x="272" y="281" font-family="Share Tech Mono,monospace" font-size="7" id="dt-t15-lbl" fill="#ca5a3a">T15: 270°</text>
+            <!-- T20 bottom -->
+            <line id="dt-tray20" x1="152" y1="332" x2="268" y2="332" stroke="#aa2a0a" stroke-width="1.8"/>
+            <text x="272" y="335" font-family="Share Tech Mono,monospace" font-size="7" id="dt-t20-lbl" fill="#ff6b35">T20: 350°</text>
+          </g>
+
+          <!-- Liquid level in column -->
+          <rect id="dt-liquid" x="152" y="318" width="116" height="40" rx="0"
+            fill="url(#dt-liq-grad)"/>
+          <text id="dt-level-lbl" x="210" y="344" text-anchor="middle"
+            font-family="Share Tech Mono,monospace" font-size="7.5" fill="rgba(0,170,255,0.6)">LVL: 65%</text>
+
+          <!-- Feed pipe (left → column mid) -->
+          <line x1="60" y1="218" x2="150" y2="218" stroke="#2a4a6a" stroke-width="3"/>
+          <polygon points="144,214 152,218 144,222" fill="#2a4a6a"/>
+          <text x="57" y="214" text-anchor="end" font-family="Share Tech Mono,monospace"
+            font-size="7" fill="#4a7090">FEED</text>
+          <text id="dt-feed-lbl" x="57" y="224" text-anchor="end" font-family="Share Tech Mono,monospace"
+            font-size="8" fill="#5a90c0">1200 kg/h</text>
+
+          <!-- Feed valve on feed pipe -->
+          <rect id="dt-feed-valve" x="90" y="210" width="20" height="16" rx="1"
+            fill="rgba(0,100,180,0.4)" stroke="#1e5a8a" stroke-width="1"/>
+          <text x="100" y="221" text-anchor="middle" font-family="Share Tech Mono,monospace"
+            font-size="6" fill="#4a8aaa" id="dt-valve-pct">55%</text>
+
+          <!-- ── REBOILER (bottom) ── -->
+          <rect id="dt-reboiler" x="115" y="360" width="190" height="48" rx="3"
+            fill="url(#dt-reb-grad)" stroke="#3a2010" stroke-width="1.2"/>
+          <text x="210" y="378" text-anchor="middle" font-family="Orbitron,monospace"
+            font-size="7" fill="#7a4030" letter-spacing="1">REBOILER</text>
+          <text id="dt-reb-temp" x="210" y="395" text-anchor="middle"
+            font-family="Share Tech Mono,monospace" font-size="8.5" fill="#ff6b35">380°C</text>
+
+          <!-- Flame indicators on reboiler -->
+          <g id="dt-flames">
+            <polygon id="dt-flame1" points="160,360 166,340 172,360" fill="#ff8800" opacity="0.8"/>
+            <polygon id="dt-flame2" points="175,360 181,336 187,360" fill="#ffaa00" opacity="0.75"/>
+            <polygon id="dt-flame3" points="198,360 204,342 210,360" fill="#ff8800" opacity="0.8"/>
+            <polygon id="dt-flame4" points="220,360 226,338 232,360" fill="#ffaa00" opacity="0.75"/>
+            <polygon id="dt-flame5" points="242,360 248,344 254,360" fill="#ff8800" opacity="0.8"/>
+          </g>
+
+          <!-- Heater power label -->
+          <text id="dt-heater-lbl" x="50" y="388" text-anchor="end"
+            font-family="Share Tech Mono,monospace" font-size="7" fill="#7a4030">HTR: 60%</text>
+
+          <!-- Bottom product pipe -->
+          <line x1="270" y1="384" x2="340" y2="384" stroke="#3a2010" stroke-width="2.5"/>
+          <polygon points="336,380 344,384 336,388" fill="#ff6b35"/>
+          <text id="dt-bot-prod" x="344" y="388" font-family="Share Tech Mono,monospace"
+            font-size="8" fill="#ff6b35">BOT: —</text>
+
+          <!-- Bottom product valve -->
+          <rect id="dt-bot-valve" x="296" y="377" width="16" height="14" rx="1"
+            fill="rgba(180,60,0,0.4)" stroke="#5a3010" stroke-width="1"/>
+
+          <!-- Column label (vertical) -->
+          <text x="136" y="230" text-anchor="middle" font-family="Orbitron,monospace"
+            font-size="6.5" fill="#1e3450" letter-spacing="1"
+            transform="rotate(-90, 136, 230)">DISTILLATION COLUMN C-101</text>
+
+          <!-- Vapor flow indicator (top of column) -->
+          <text id="dt-vapor-lbl" x="210" y="98" text-anchor="middle"
+            font-family="Share Tech Mono,monospace" font-size="7" fill="rgba(0,212,255,0.4)">↑ vapor</text>
+
+          <!-- Fault overlay (shown on fault injection) -->
+          <rect id="dt-fault-overlay" x="150" y="80" width="120" height="280" rx="3"
+            fill="rgba(255,51,102,0)" stroke="none" pointer-events="none"/>
+
+          <!-- Fault label text -->
+          <text id="dt-fault-text" x="210" y="230" text-anchor="middle"
+            font-family="Orbitron,monospace" font-size="0" fill="#ff3366"
+            filter="url(#dt-glow-red)" letter-spacing="1" opacity="0"></text>
+
+          <!-- Purity readout -->
+          <text x="210" y="468" text-anchor="middle" font-family="Share Tech Mono,monospace"
+            font-size="7" fill="#4a7090">PRODUCT PURITY</text>
+          <text id="dt-purity-lbl" x="210" y="480" text-anchor="middle"
+            font-family="Share Tech Mono,monospace" font-size="11" fill="#c77dff">95.2%</text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- MIDDLE: Fault selection + effects -->
+    <div class="dt-controls-wrap">
+
+      <div class="dt-fault-selector">
+        <div class="dt-fault-selector-title">⚡ Select Fault to Inject</div>
+
+        <button class="dt-fault-btn selected" data-fault="feed_surge" onclick="dtSelectFault(this)">
+          <span class="fb-icon">🌊</span>
+          <span class="fb-name">Feed Surge</span>
+          <span class="fb-tag">FLOW</span>
+        </button>
+        <button class="dt-fault-btn" data-fault="heater_failure" onclick="dtSelectFault(this)">
+          <span class="fb-icon">🔥</span>
+          <span class="fb-name">Heater Failure</span>
+          <span class="fb-tag">THERMAL</span>
+        </button>
+        <button class="dt-fault-btn" data-fault="valve_stuck" onclick="dtSelectFault(this)">
+          <span class="fb-icon">🔒</span>
+          <span class="fb-name">Valve Stuck</span>
+          <span class="fb-tag">MECH</span>
+        </button>
+        <button class="dt-fault-btn" data-fault="cooling_failure" onclick="dtSelectFault(this)">
+          <span class="fb-icon">❄️</span>
+          <span class="fb-name">Cooling Failure</span>
+          <span class="fb-tag">THERMAL</span>
+        </button>
+        <button class="dt-fault-btn" data-fault="pump_degradation" onclick="dtSelectFault(this)">
+          <span class="fb-icon">⚙️</span>
+          <span class="fb-name">Pump Degradation</span>
+          <span class="fb-tag">MECH</span>
+        </button>
+        <button class="dt-fault-btn" data-fault="sensor_bias" onclick="dtSelectFault(this)">
+          <span class="fb-icon">📡</span>
+          <span class="fb-name">Sensor Bias</span>
+          <span class="fb-tag">SENSOR</span>
+        </button>
+        <button class="dt-fault-btn" data-fault="reflux_loss" onclick="dtSelectFault(this)">
+          <span class="fb-icon">💧</span>
+          <span class="fb-name">Reflux Loss</span>
+          <span class="fb-tag">FLOW</span>
+        </button>
+        <button class="dt-fault-btn" data-fault="pressure_leak" onclick="dtSelectFault(this)">
+          <span class="fb-icon">💨</span>
+          <span class="fb-name">Pressure Leak</span>
+          <span class="fb-tag">PRESSURE</span>
+        </button>
+
+        <button class="dt-inject-btn" id="dt-inject-btn" onclick="dtInjectFault()">
+          ⚡ INJECT FAULT
+        </button>
+        <button class="dt-clear-btn" onclick="dtClearFault()">
+          ✓ CLEAR — RESTORE NORMAL
+        </button>
+      </div>
+
+      <!-- Effects description -->
+      <div class="dt-effects-box" id="dt-effects-box">
+        <div class="dt-effects-title">📋 Expected Effects</div>
+        <div id="dt-effects-content">
+          <!-- populated by JS -->
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT: Live readout -->
+    <div class="dt-readout-wrap">
+
+      <div class="dt-status-panel">
+        <div class="dt-status-title">PROCESS STATUS</div>
+        <div class="dt-status-label" id="dt-status-label">NORMAL OPERATION</div>
+        <div class="dt-status-sub" id="dt-status-sub">
+          Column running at design conditions.<br>
+          All parameters within limits.
+        </div>
+
+        <div class="dt-meter-row">
+          <div class="dt-meter-item">
+            <div class="dt-meter-name">PRESSURE</div>
+            <div class="dt-meter-val" id="dtm-pressure">2.10 bar</div>
+            <div class="dt-meter-bar"><div class="dt-meter-fill" id="dtb-pressure" style="width:30%"></div></div>
+          </div>
+          <div class="dt-meter-item">
+            <div class="dt-meter-name">BOT TEMP</div>
+            <div class="dt-meter-val" id="dtm-bottemp">352°C</div>
+            <div class="dt-meter-bar"><div class="dt-meter-fill" id="dtb-bottemp" style="width:45%"></div></div>
+          </div>
+          <div class="dt-meter-item">
+            <div class="dt-meter-name">TOP TEMP</div>
+            <div class="dt-meter-val" id="dtm-toptemp">82°C</div>
+            <div class="dt-meter-bar"><div class="dt-meter-fill" id="dtb-toptemp" style="width:25%"></div></div>
+          </div>
+          <div class="dt-meter-item">
+            <div class="dt-meter-name">FEED FLOW</div>
+            <div class="dt-meter-val" id="dtm-feed">1200 kg/h</div>
+            <div class="dt-meter-bar"><div class="dt-meter-fill" id="dtb-feed" style="width:60%"></div></div>
+          </div>
+          <div class="dt-meter-item">
+            <div class="dt-meter-name">LIQ LEVEL</div>
+            <div class="dt-meter-val" id="dtm-level">65%</div>
+            <div class="dt-meter-bar"><div class="dt-meter-fill" id="dtb-level" style="width:65%"></div></div>
+          </div>
+          <div class="dt-meter-item">
+            <div class="dt-meter-name">PURITY</div>
+            <div class="dt-meter-val" id="dtm-purity">95.2%</div>
+            <div class="dt-meter-bar"><div class="dt-meter-fill" id="dtb-purity" style="width:95%"></div></div>
+          </div>
+          <div class="dt-meter-item">
+            <div class="dt-meter-name">VALVE POS</div>
+            <div class="dt-meter-val" id="dtm-valve">55%</div>
+            <div class="dt-meter-bar"><div class="dt-meter-fill" id="dtb-valve" style="width:55%"></div></div>
+          </div>
+          <div class="dt-meter-item">
+            <div class="dt-meter-name">HTR POWER</div>
+            <div class="dt-meter-val" id="dtm-heater">60%</div>
+            <div class="dt-meter-bar"><div class="dt-meter-fill" id="dtb-heater" style="width:60%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dt-event-log">
+        <div class="dt-event-log-title">◈ FAULT EVENT LOG</div>
+        <div class="dt-event-entries" id="dt-event-entries">
+          <div class="dt-event-entry">
+            <span class="dt-evt-ts">--:--:--</span>
+            <span class="dt-evt-txt info">Digital Twin ready. Select a fault to inject.</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </div><!-- /dt-inner -->
+</div><!-- /dt-section -->
+
+<script>
+// ══════════════════════════════════════════════════════
+//  DIGITAL TWIN FAULT VISUALIZER — STANDALONE ENGINE
+//  Works entirely in the browser, no backend needed
+// ══════════════════════════════════════════════════════
+
+const DT_NORMAL = {
+  pressure: 2.10, botTemp: 352, topTemp: 82,
+  feed: 1200, level: 65, purity: 95.2,
+  valve: 55, heater: 60,
+  condTemp: 78, rebTemp: 380,
+  t1: 90, t5: 120, t10: 195, t15: 270, t20: 350,
+  topProd: 420, botProd: 780
+};
+
+// Fault definitions: target values + ramp speed + effects description
+const DT_FAULTS = {
+  feed_surge: {
+    name: 'Feed Surge',
+    color: '#00d4ff',
+    target: { pressure:3.8, botTemp:368, topTemp:96, feed:2100, level:88, purity:87.5, valve:78, heater:72, condTemp:89, rebTemp:392, t1:102,t5:138,t10:215,t15:292,t20:368 },
+    ramp: 0.04,
+    status: 'FEED SURGE DETECTED',
+    sub: 'Feed flow spike detected.\nPressure rising. Trays flooding.\nLevel critical — reduce feed immediately.',
+    effects: [
+      {var:'Feed Flow', dir:'up',   desc:'Spikes to ~2100 kg/h (+75%)'},
+      {var:'Pressure',  dir:'up',   desc:'Rises 2.1 → 3.8 bar — high alarm'},
+      {var:'Liq Level', dir:'up',   desc:'Flooding risk, trays weeping'},
+      {var:'All Temps', dir:'up',   desc:'Tray temps increase 10–20°C'},
+      {var:'Purity',    dir:'down', desc:'Drops to ~87.5% — off-spec product'},
+    ]
+  },
+  heater_failure: {
+    name: 'Heater Failure',
+    color: '#ff3366',
+    target: { pressure:1.2, botTemp:280, topTemp:65, feed:1200, level:72, purity:78.0, valve:30, heater:5, condTemp:68, rebTemp:285, t1:72,t5:95,t10:148,t15:205,t20:280 },
+    ramp: 0.025,
+    status: '⚠ HEATER FAILURE',
+    sub: 'Reboiler duty dropping rapidly.\nVaporisation collapsing.\nColumn will lose separation — trip imminent.',
+    effects: [
+      {var:'Htr Power',  dir:'down', desc:'Drops to ~5% — reboiler cold'},
+      {var:'Reb Temp',   dir:'down', desc:'Falls 380 → 285°C — no vapour'},
+      {var:'Pressure',   dir:'down', desc:'Drops as vapour generation stops'},
+      {var:'Purity',     dir:'down', desc:'Collapses to 78% — shutdown needed'},
+      {var:'All Temps',  dir:'down', desc:'Tray temps fall 15–30°C across column'},
+    ]
+  },
+  valve_stuck: {
+    name: 'Valve Stuck',
+    color: '#ffd700',
+    target: { pressure:3.2, botTemp:358, topTemp:88, feed:1200, level:81, purity:89.0, valve:18, heater:65, condTemp:83, rebTemp:385, t1:95,t5:126,t10:204,t15:278,t20:356 },
+    ramp: 0.015,
+    status: '⚠ VALVE STUCK — CLOSED',
+    sub: 'Control valve seized at 18%.\nPressure building upstream.\nManual intervention required.',
+    effects: [
+      {var:'Valve Pos',  dir:'down', desc:'Freezes at 18% — cannot actuate'},
+      {var:'Pressure',   dir:'up',   desc:'Builds upstream of stuck valve'},
+      {var:'Liq Level',  dir:'up',   desc:'Backup in column as outflow restricted'},
+      {var:'Purity',     dir:'down', desc:'Reduces to 89% from composition shift'},
+      {var:'Feed Flow',  dir:null,   desc:'Unchanged — upstream pump still running'},
+    ]
+  },
+  cooling_failure: {
+    name: 'Cooling Failure',
+    color: '#ff6b35',
+    target: { pressure:4.5, botTemp:365, topTemp:115, feed:1200, level:60, purity:80.5, valve:90, heater:60, condTemp:108, rebTemp:382, t1:118,t5:145,t10:212,t15:280,t20:362 },
+    ramp: 0.03,
+    status: '🚨 COOLING WATER LOSS',
+    sub: 'Condenser cooling water failed.\nTop temp and pressure surging.\nVapour escaping uncondensed.',
+    effects: [
+      {var:'Cond Temp',  dir:'up',   desc:'Rises 78 → 108°C — cooling lost'},
+      {var:'Pressure',   dir:'up',   desc:'Surges to 4.5 bar — safety valve risk'},
+      {var:'Top Temp',   dir:'up',   desc:'Rises sharply — vapour not condensing'},
+      {var:'Purity',     dir:'down', desc:'Off-spec: light ends not condensed'},
+      {var:'Valve Pos',  dir:'up',   desc:'Auto-opens to relieve pressure'},
+    ]
+  },
+  pump_degradation: {
+    name: 'Pump Degradation',
+    color: '#c77dff',
+    target: { pressure:1.8, botTemp:340, topTemp:78, feed:820, level:48, purity:91.5, valve:42, heater:55, condTemp:74, rebTemp:370, t1:86,t5:112,t10:186,t15:258,t20:338 },
+    ramp: 0.02,
+    status: '⚠ PUMP DEGRADATION',
+    sub: 'Feed pump performance declining.\nFlow rate dropping gradually.\nCavitation likely — maintenance alert.',
+    effects: [
+      {var:'Feed Flow',  dir:'down', desc:'Drops 1200 → 820 kg/h (32% loss)'},
+      {var:'Liq Level',  dir:'down', desc:'Column drying out — weeping trays'},
+      {var:'Pressure',   dir:'down', desc:'Falls with reduced feed throughput'},
+      {var:'All Temps',  dir:'down', desc:'Tray temps fall as less feed enters'},
+      {var:'Purity',     dir:'down', desc:'Moderate drop to 91.5% — separation poor'},
+    ]
+  },
+  sensor_bias: {
+    name: 'Sensor Bias',
+    color: '#c77dff',
+    target: { pressure:2.45, botTemp:378, topTemp:94, feed:1200, level:65, purity:88.0, valve:55, heater:68, condTemp:85, rebTemp:395, t1:98,t5:132,t10:208,t15:285,t20:375 },
+    ramp: 0.05,
+    status: '⚠ SENSOR BIAS FAULT',
+    sub: 'Temperature sensors reading high bias.\nActual process may be normal.\nVerify with field instruments.',
+    effects: [
+      {var:'All Temps',  dir:'up',   desc:'+15–25°C offset from sensor bias'},
+      {var:'Reb Temp',   dir:'up',   desc:'Shows 395°C vs actual ~380°C'},
+      {var:'Heater',     dir:'up',   desc:'Controller overcorrects based on bias'},
+      {var:'Purity',     dir:'down', desc:'Apparent drop from false temp readings'},
+      {var:'Pressure',   dir:'up',   desc:'Slight apparent rise from controller response'},
+    ]
+  },
+  reflux_loss: {
+    name: 'Reflux Loss',
+    color: '#ff3366',
+    target: { pressure:2.8, botTemp:358, topTemp:105, feed:1200, level:42, purity:74.0, valve:88, heater:62, condTemp:98, rebTemp:386, t1:108,t5:140,t10:208,t15:275,t20:356 },
+    ramp: 0.03,
+    status: '🚨 REFLUX FLOW LOSS',
+    sub: 'Reflux to column has dropped to zero.\nSeparation collapsing rapidly.\nPurity falling — emergency shutdown risk.',
+    effects: [
+      {var:'Reflux',     dir:'down', desc:'Drops to 0 kg/h — pump/valve failure'},
+      {var:'Top Temp',   dir:'up',   desc:'Rises sharply without liquid cooling'},
+      {var:'Purity',     dir:'down', desc:'Collapses 95 → 74% — severe off-spec'},
+      {var:'Pressure',   dir:'up',   desc:'Rises as vapour unconstrained at top'},
+      {var:'Liq Level',  dir:'down', desc:'Level falls — no reflux liquid entering'},
+    ]
+  },
+  pressure_leak: {
+    name: 'Pressure Leak',
+    color: '#00d4ff',
+    target: { pressure:0.9, botTemp:320, topTemp:68, feed:1200, level:58, purity:83.0, valve:95, heater:75, condTemp:66, rebTemp:355, t1:76,t5:104,t10:172,t15:245,t20:320 },
+    ramp: 0.025,
+    status: '🚨 PRESSURE LEAK',
+    sub: 'Column pressure dropping — leak detected.\nBoiling points lowering.\nAtmosphere contamination risk.',
+    effects: [
+      {var:'Pressure',   dir:'down', desc:'Falls 2.1 → 0.9 bar — leak path open'},
+      {var:'All Temps',  dir:'down', desc:'Boiling points lower at reduced pressure'},
+      {var:'Valve Pos',  dir:'up',   desc:'Auto-opens fully to compensate'},
+      {var:'Htr Power',  dir:'up',   desc:'Increases to maintain reboiler duty'},
+      {var:'Purity',     dir:'down', desc:'Drops as separation changes with pressure'},
+    ]
+  }
+};
+
+// State
+let dtCurrentFault = 'feed_surge';
+let dtFaultActive  = false;
+let dtSimValues    = { ...DT_NORMAL };
+let dtSimInterval  = null;
+let dtStartTime    = null;
+let dtFlameAnim    = null;
+let dtFlamePhase   = 0;
+
+// ── Fault selection ──
+function dtSelectFault(btn) {
+  document.querySelectorAll('.dt-fault-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  dtCurrentFault = btn.dataset.fault;
+  dtRenderEffects(dtCurrentFault);
+}
+
+function dtRenderEffects(faultKey) {
+  const fault = DT_FAULTS[faultKey];
+  if (!fault) return;
+  const el = document.getElementById('dt-effects-content');
+  el.innerHTML = fault.effects.map(e => `
+    <div class="dt-effect-row">
+      <div class="dt-effect-var">${e.var}</div>
+      <div class="dt-effect-dir ${e.dir==='up'?'up':e.dir==='down'?'down':''}">${e.dir==='up'?'↑':e.dir==='down'?'↓':'→'}</div>
+      <div class="dt-effect-desc">${e.desc}</div>
+    </div>`).join('');
+}
+
+// ── Inject fault ──
+function dtInjectFault() {
+  if (dtFaultActive) return;
+  dtFaultActive = true;
+  dtStartTime = Date.now();
+
+  const fault = DT_FAULTS[dtCurrentFault];
+  const btn = document.getElementById('dt-inject-btn');
+  btn.textContent = '⟳ INJECTING…';
+  btn.classList.add('injecting');
+
+  // Update status badge
+  document.getElementById('dt-status-badge').textContent = 'FAULT ACTIVE';
+  document.getElementById('dt-status-badge').classList.add('fault-active');
+
+  // Log the injection
+  dtLog(`FAULT INJECTED: ${fault.name}`, 'err');
+  dtLog(`Target: ${Object.entries(fault.target).slice(0,3).map(([k,v])=>k+':'+v).join(', ')}…`, 'warn');
+
+  // Start ramping simulation
+  dtSimInterval = setInterval(dtSimStep, 100);
+
+  // After 500ms show injecting state clearly
+  setTimeout(() => {
+    btn.textContent = '⚡ FAULT ACTIVE';
+    btn.classList.remove('injecting');
+    btn.style.background = 'rgba(255,51,102,0.2)';
+    btn.style.borderColor = 'var(--red)';
+    btn.style.color = 'var(--red)';
+
+    document.getElementById('dt-status-label').textContent = fault.status;
+    document.getElementById('dt-status-label').classList.add('fault');
+    document.getElementById('dt-status-sub').textContent = fault.sub;
+
+    // Show fault text on SVG
+    const faultText = document.getElementById('dt-fault-text');
+    faultText.textContent = fault.name.toUpperCase();
+    faultText.style.opacity = '1';
+    faultText.style.fontSize = '8';
+    faultText.setAttribute('y', '200');
+
+    // Flash the column overlay
+    dtPulseColumnOverlay(fault.color);
+
+    dtLog(`Column response: ramping to fault state…`, 'warn');
+  }, 500);
+}
+
+// ── Simulation step ──
+function dtSimStep() {
+  if (!dtFaultActive) return;
+  const fault = DT_FAULTS[dtCurrentFault];
+  const speed = fault.ramp;
+
+  // Ramp each value toward target
+  for (const [key, target] of Object.entries(fault.target)) {
+    const current = dtSimValues[key];
+    const diff = target - current;
+    if (Math.abs(diff) > 0.05) {
+      dtSimValues[key] = current + diff * speed + (Math.random() - 0.5) * Math.abs(diff) * 0.1;
+    } else {
+      dtSimValues[key] = target + (Math.random() - 0.5) * Math.abs(diff) * 0.05;
+    }
+  }
+
+  dtUpdateSVG();
+  dtUpdateMeters();
+
+  // Log threshold crossings
+  dtCheckAlarms();
+}
+
+// ── SVG update ──
+let dtLastAlarmLog = {};
+function dtUpdateSVG() {
+  const v = dtSimValues;
+  const fault = dtFaultActive ? DT_FAULTS[dtCurrentFault] : null;
+  const faultColor = fault ? fault.color : null;
+
+  // Pressure label
+  safeText('dt-pressure-lbl', `P: ${v.pressure.toFixed(2)} bar`);
+  safeAttr('dt-pressure-lbl', 'fill', v.pressure > 3.5 ? '#ff3366' : v.pressure > 2.8 ? '#ffd700' : '#00d4ff');
+
+  // Condenser temp
+  safeText('dt-cond-temp', `${v.condTemp.toFixed(0)}°C`);
+  safeAttr('dt-cond-temp', 'fill', v.condTemp > 95 ? '#ff3366' : '#00d4ff');
+
+  // Reboiler temp
+  safeText('dt-reb-temp', `${v.rebTemp.toFixed(0)}°C`);
+  safeAttr('dt-reb-temp', 'fill', v.rebTemp < 300 ? '#ffd700' : '#ff6b35');
+
+  // Heater label
+  safeText('dt-heater-lbl', `HTR: ${v.heater.toFixed(0)}%`);
+
+  // Feed flow label
+  safeText('dt-feed-lbl', `${v.feed.toFixed(0)} kg/h`);
+  safeAttr('dt-feed-lbl', 'fill', v.feed > 1800 ? '#ff3366' : v.feed < 900 ? '#ffd700' : '#5a90c0');
+
+  // Valve label
+  safeText('dt-valve-pct', `${v.valve.toFixed(0)}%`);
+
+  // Level label + liquid rect height
+  safeText('dt-level-lbl', `LVL: ${v.level.toFixed(0)}%`);
+  const liqEl = document.getElementById('dt-liquid');
+  if (liqEl) {
+    const maxH = 60; const minY = 300;
+    const liqH = Math.max(4, (v.level / 100) * maxH);
+    liqEl.setAttribute('y', (360 - liqH).toString());
+    liqEl.setAttribute('height', liqH.toString());
+    liqEl.setAttribute('fill', v.level > 80 ? 'rgba(255,51,102,0.25)' : 'url(#dt-liq-grad)');
+  }
+
+  // Tray temperatures
+  const trayData = [
+    {id:'dt-tray1',  lbl:'dt-t1-lbl',  val:v.t1,  normalY:112},
+    {id:'dt-tray5',  lbl:'dt-t5-lbl',  val:v.t5,  normalY:158},
+    {id:'dt-tray10', lbl:'dt-t10-lbl', val:v.t10, normalY:218},
+    {id:'dt-tray15', lbl:'dt-t15-lbl', val:v.t15, normalY:278},
+    {id:'dt-tray20', lbl:'dt-t20-lbl', val:v.t20, normalY:332},
+  ];
+  trayData.forEach(({id, lbl, val, normalY}, i) => {
+    const heat = Math.max(0, Math.min(1, (val - 60) / 330));
+    const r = Math.floor(255 * heat);
+    const g = Math.floor(200 * (1 - heat * 0.7));
+    const b = Math.floor(255 * (1 - heat));
+    const col = `rgb(${r},${g},${b})`;
+    safeAttr(id, 'stroke', col);
+    const names = ['T1','T5','T10','T15','T20'];
+    safeText(lbl, `${names[i]}: ${val.toFixed(0)}°`);
+    safeAttr(lbl, 'fill', col);
+  });
+
+  // Products
+  safeText('dt-top-prod', `TOP: ${(v.topProd||420).toFixed(0)} kg/h`);
+  safeText('dt-bot-prod', `BOT: ${(v.botProd||780).toFixed(0)} kg/h`);
+
+  // Purity
+  safeText('dt-purity-lbl', `${v.purity.toFixed(1)}%`);
+  safeAttr('dt-purity-lbl', 'fill', v.purity < 85 ? '#ff3366' : v.purity < 90 ? '#ffd700' : '#c77dff');
+
+  // Vapor label pulse
+  safeAttr('dt-vapor-lbl', 'fill', `rgba(0,212,255,${0.2 + Math.abs(Math.sin(Date.now()/800)) * 0.4})`);
+
+  // Fault overlay glow
+  const overlay = document.getElementById('dt-fault-overlay');
+  if (overlay && dtFaultActive) {
+    const pulse = 0.04 + Math.abs(Math.sin(Date.now() / 600)) * 0.06;
+    overlay.setAttribute('fill', `rgba(255,51,102,${pulse})`);
+    overlay.setAttribute('stroke', '#ff3366');
+    overlay.setAttribute('stroke-width', '1.5');
+  } else if (overlay) {
+    overlay.setAttribute('fill', 'rgba(255,51,102,0)');
+    overlay.setAttribute('stroke', 'none');
+  }
+
+  // Flames animation
+  dtFlamePhase += 0.15;
+  const flameScale = (v.heater / 100);
+  ['dt-flame1','dt-flame2','dt-flame3','dt-flame4','dt-flame5'].forEach((fid, i) => {
+    const el = document.getElementById(fid);
+    if (!el) return;
+    const flicker = 0.6 + 0.4 * Math.sin(dtFlamePhase + i * 0.7);
+    el.style.opacity = (flameScale * flicker).toString();
+    if (flameScale < 0.1) el.style.opacity = '0';
+  });
+
+  // Column body color shift under fault
+  const colBody = document.getElementById('dt-col-body');
+  if (colBody && dtFaultActive) {
+    colBody.setAttribute('stroke', faultColor || '#1e3450');
+  } else if (colBody) {
+    colBody.setAttribute('stroke', '#1e3450');
+  }
+}
+
+function dtUpdateMeters() {
+  const v = dtSimValues;
+  const setMeter = (id, barId, val, pct, alarm, warn) => {
+    const el = document.getElementById(id);
+    const bar = document.getElementById(barId);
+    if (el) {
+      el.className = 'dt-meter-val' + (alarm ? ' alarming' : '');
+    }
+    if (bar) {
+      bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+      bar.className = 'dt-meter-fill' + (alarm ? ' alarm' : warn ? ' warn' : '');
+    }
+  };
+
+  const pd = v.pressure;
+  safeText('dtm-pressure', pd.toFixed(2) + ' bar');
+  setMeter('dtm-pressure','dtb-pressure', pd, (pd/6)*100, pd>3.5, pd>2.8);
+
+  const bt = v.botTemp;
+  safeText('dtm-bottemp', bt.toFixed(0) + '°C');
+  setMeter('dtm-bottemp','dtb-bottemp', bt, ((bt-280)/120)*100, bt>395, bt>375);
+
+  const tt = v.topTemp;
+  safeText('dtm-toptemp', tt.toFixed(0) + '°C');
+  setMeter('dtm-toptemp','dtb-toptemp', tt, ((tt-60)/80)*100, tt>100, tt>92);
+
+  const fd = v.feed;
+  safeText('dtm-feed', fd.toFixed(0) + ' kg/h');
+  setMeter('dtm-feed','dtb-feed', fd, (fd/2000)*100, fd>1900||fd<600, fd>1600||fd<800);
+
+  const lv = v.level;
+  safeText('dtm-level', lv.toFixed(0) + '%');
+  setMeter('dtm-level','dtb-level', lv, lv, lv>85||lv<30, lv>78||lv<40);
+
+  const pu = v.purity;
+  safeText('dtm-purity', pu.toFixed(1) + '%');
+  setMeter('dtm-purity','dtb-purity', pu, pu, pu<80, pu<88);
+
+  const vl = v.valve;
+  safeText('dtm-valve', vl.toFixed(0) + '%');
+  setMeter('dtm-valve','dtb-valve', vl, vl, false, vl>90||vl<10);
+
+  const ht = v.heater;
+  safeText('dtm-heater', ht.toFixed(0) + '%');
+  setMeter('dtm-heater','dtb-heater', ht, ht, ht<8, ht<20);
+}
+
+let _dtAlarmThrottles = {};
+function dtCheckAlarms() {
+  const v = dtSimValues;
+  const now = Date.now();
+  const check = (key, cond, msg, type) => {
+    if (cond && (!_dtAlarmThrottles[key] || now - _dtAlarmThrottles[key] > 5000)) {
+      dtLog(msg, type);
+      _dtAlarmThrottles[key] = now;
+    }
+  };
+  check('P_HIGH',  v.pressure > 3.5,  `⚠ HIGH PRESSURE: ${v.pressure.toFixed(2)} bar`, 'err');
+  check('P_LOW',   v.pressure < 1.0,  `⚠ LOW PRESSURE: ${v.pressure.toFixed(2)} bar`, 'warn');
+  check('T_HIGH',  v.botTemp > 390,   `⚠ BOT TEMP HIGH: ${v.botTemp.toFixed(0)}°C`, 'err');
+  check('T_LOW',   v.botTemp < 300,   `⚠ BOT TEMP LOW: ${v.botTemp.toFixed(0)}°C`, 'warn');
+  check('PU_LOW',  v.purity < 85,     `⚠ PURITY ALARM: ${v.purity.toFixed(1)}% — off-spec`, 'err');
+  check('LV_HIGH', v.level > 84,      `⚠ HIGH LEVEL: flooding risk`, 'err');
+  check('LV_LOW',  v.level < 35,      `⚠ LOW LEVEL: weeping risk`, 'warn');
+  check('HT_LOW',  v.heater < 10,     `⚠ HEATER CRITICAL: ${v.heater.toFixed(0)}%`, 'err');
+}
+
+// ── Clear fault ──
+function dtClearFault() {
+  dtFaultActive = false;
+  if (dtSimInterval) { clearInterval(dtSimInterval); dtSimInterval = null; }
+
+  // Restore values
+  dtSimValues = { ...DT_NORMAL };
+
+  // Reset UI
+  const btn = document.getElementById('dt-inject-btn');
+  btn.textContent = '⚡ INJECT FAULT';
+  btn.style.background = '';
+  btn.style.borderColor = '';
+  btn.style.color = '';
+  btn.classList.remove('injecting');
+
+  document.getElementById('dt-status-badge').textContent = 'NORMAL';
+  document.getElementById('dt-status-badge').classList.remove('fault-active');
+  document.getElementById('dt-status-label').textContent = 'NORMAL OPERATION';
+  document.getElementById('dt-status-label').classList.remove('fault');
+  document.getElementById('dt-status-sub').textContent = 'Column running at design conditions.\nAll parameters within limits.';
+
+  // Hide fault SVG overlay
+  const overlay = document.getElementById('dt-fault-overlay');
+  if (overlay) { overlay.setAttribute('fill','rgba(255,51,102,0)'); overlay.setAttribute('stroke','none'); }
+  const faultText = document.getElementById('dt-fault-text');
+  if (faultText) { faultText.style.opacity = '0'; faultText.style.fontSize = '0'; }
+
+  _dtAlarmThrottles = {};
+  dtUpdateSVG();
+  dtUpdateMeters();
+  dtLog('Fault cleared — column restored to normal state', 'ok');
+}
+
+// ── Column overlay pulse ──
+function dtPulseColumnOverlay(color) {
+  const overlay = document.getElementById('dt-fault-overlay');
+  if (!overlay) return;
+  let pulseCount = 0;
+  const pulse = setInterval(() => {
+    const on = pulseCount % 2 === 0;
+    overlay.setAttribute('fill', on ? 'rgba(255,51,102,0.15)' : 'rgba(255,51,102,0.03)');
+    overlay.setAttribute('stroke', '#ff3366');
+    pulseCount++;
+    if (pulseCount > 10) clearInterval(pulse);
+  }, 120);
+}
+
+// ── Event log ──
+function dtLog(msg, type='info') {
+  const el = document.getElementById('dt-event-entries');
+  if (!el) return;
+  const ts = new Date().toLocaleTimeString('en-GB', {hour12:false});
+  const entry = document.createElement('div');
+  entry.className = 'dt-event-entry';
+  entry.innerHTML = `<span class="dt-evt-ts">${ts}</span><span class="dt-evt-txt ${type}">${msg}</span>`;
+  el.insertBefore(entry, el.firstChild);
+  if (el.children.length > 40) el.removeChild(el.lastChild);
+}
+
+// ── Sim time display ──
+setInterval(() => {
+  if (!dtStartTime || !dtFaultActive) return;
+  const elapsed = Math.floor((Date.now() - dtStartTime) / 1000);
+  const m = Math.floor(elapsed / 60).toString().padStart(2,'0');
+  const s = (elapsed % 60).toString().padStart(2,'0');
+  safeText('dt-sim-time', `SIM TIME: ${m}:${s}`);
+}, 1000);
+
+// ── Continuous SVG animation (runs always for vapor etc.) ──
+function dtAnimLoop() {
+  if (!dtFaultActive) {
+    // Gentle idle fluctuation
+    dtSimValues.pressure = DT_NORMAL.pressure + Math.sin(Date.now()/3000) * 0.04;
+    dtSimValues.topTemp  = DT_NORMAL.topTemp  + Math.sin(Date.now()/2500) * 0.8;
+    dtSimValues.botTemp  = DT_NORMAL.botTemp  + Math.sin(Date.now()/4000) * 1.2;
+  }
+  dtUpdateSVG();
+  requestAnimationFrame(dtAnimLoop);
+}
+
+// ── Safe helpers ──
+function safeText(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+function safeAttr(id, attr, val) {
+  const el = document.getElementById(id);
+  if (el) el.setAttribute(attr, val);
+}
+
+// ── Boot ──
+dtRenderEffects('feed_surge');
+dtUpdateMeters();
+dtAnimLoop();
+dtLog('System boot — digital twin initialised', 'info');
+dtLog('Select a fault type and click INJECT FAULT', 'info');
+</script>
+
+
+</div><!-- /page -->
+
+<!-- FAULT DIALOG -->
+<div id="fault-dialog">
+  <div class="fd-box">
+    <div class="fd-title">INJECT DISTURBANCE</div>
+    <select id="fault-select">
+      <option value="feed_surge">Feed Surge</option>
+      <option value="heater_failure">Heater Failure</option>
+      <option value="valve_stuck">Valve Stuck</option>
+      <option value="cooling_failure">Cooling Failure</option>
+      <option value="pump_degradation">Pump Degradation</option>
+      <option value="sensor_bias">Sensor Bias</option>
+      <option value="reflux_loss">Reflux Loss</option>
+      <option value="pressure_leak">Pressure Leak</option>
+    </select>
+    <div class="fd-btns">
+      <button class="ctrl-btn warn" style="flex:1" onclick="confirmFault()">INJECT</button>
+      <button class="ctrl-btn" style="flex:1" onclick="closeFaultDialog()">CANCEL</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  CONFIG
+// ══════════════════════════════════════════════
+const API = (typeof window.BACKEND_URL !== 'undefined' && window.BACKEND_URL) ? window.BACKEND_URL : 'http://localhost:5000';
+let trendMinutes = 30;
+let connected = false;
+let state = {};
+let trendData = {
+  pressure:[], botTemp:[], topTemp:[],
+  feedFlow:[], reflux:[], product:[],
+  purity:[], level:[], timestamps:[]
+};
+let anomalyMarkers = [];
+let toastTimer = null;
+
+// ══════════════════════════════════════════════
+//  CLOCK
+// ══════════════════════════════════════════════
+function updateClock() {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('en-GB', {hour12: false});
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ══════════════════════════════════════════════
+//  TOAST
+// ══════════════════════════════════════════════
+function showToast(msg, type='info') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'show' + (type==='err'?' err':type==='ok'?' ok':type==='warn'?' warn':'');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, 4500);
+}
+
+// ══════════════════════════════════════════════
+//  COMMAND LOG
+// ══════════════════════════════════════════════
+const cmdLog = [];
+function logCmd(msg, type='info') {
+  const now = new Date().toLocaleTimeString('en-GB', {hour12:false});
+  cmdLog.unshift({ts: now, msg, type});
+  if (cmdLog.length > 4) cmdLog.length = 4;
+  const el = document.getElementById('cmd-log-entries');
+  el.innerHTML = cmdLog.map(e =>
+    `<div class="cmd-entry log-${e.type}">
+      <span class="cmd-ts">${e.ts}</span>
+      <span class="cmd-txt">${e.msg}</span>
+    </div>`
+  ).join('');
+}
+
+// ══════════════════════════════════════════════
+//  BUTTON FEEDBACK HELPERS
+// ══════════════════════════════════════════════
+let btnTimers = {};
+function setBtnLoading(btn, originalIcon) {
+  btn.classList.add('loading');
+  btn.querySelector('.btn-icon').textContent = '⟳';
+  btn.querySelector('.btn-status').textContent = 'sending…';
+  btn.disabled = true;
+}
+function setBtnFlash(btn, type, msg, originalIcon) {
+  btn.classList.remove('loading');
+  btn.classList.add(`flash-${type}`);
+  btn.querySelector('.btn-icon').textContent = type==='ok'?'✓':type==='err'?'✗':'⚡';
+  btn.querySelector('.btn-status').textContent = msg;
+  btn.disabled = false;
+  const id = btn.id;
+  if (btnTimers[id]) clearTimeout(btnTimers[id]);
+  btnTimers[id] = setTimeout(() => {
+    btn.classList.remove(`flash-${type}`);
+    btn.querySelector('.btn-icon').textContent = originalIcon;
+    btn.querySelector('.btn-status').textContent = '';
+  }, 2800);
+}
+function updateActiveButton(mode) {
+  // Sync active-state on Start button
+  const startBtn = document.getElementById('btn-start');
+  if (!startBtn) return;
+  if (mode === 'RUNNING' || mode === 'NORMAL') {
+    startBtn.classList.add('active-state');
+    startBtn.querySelector('.btn-status').textContent = 'running';
+  } else {
+    startBtn.classList.remove('active-state');
+  }
+}
+
+// ══════════════════════════════════════════════
+//  CONNECTION STATUS
+// ══════════════════════════════════════════════
+function setConnected(ok) {
+  connected = ok;
+  const dot = document.getElementById('conn-dot');
+  dot.className = 'conn-dot' + (ok ? ' online' : '');
+  dot.title = ok ? 'API Connected' : 'API Offline';
+}
+
+// ══════════════════════════════════════════════
+//  SEND COMMAND
+// ══════════════════════════════════════════════
+const CMD_ICONS = {
+  start: '▶', shutdown: '⬛', emergency_trip: '🚨', reset_alarms: '✓', inject_fault: '⚡'
+};
+async function sendCmd(cmd, btn) {
+  const badge = document.getElementById('mode-badge');
+  const originalIcon = CMD_ICONS[cmd] || '◈';
+
+  if (btn) setBtnLoading(btn, originalIcon);
+
+  try {
+    const res = await fetch(`${API}/api/command`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ command: cmd })
+    });
+    if (res.ok) {
+      const label = cmd.replace(/_/g,' ').toUpperCase();
+      showToast(`✓ ${label} — CONFIRMED`, 'ok');
+      logCmd(`${label} — ok`, 'ok');
+      if (btn) setBtnFlash(btn, 'ok', 'sent', originalIcon);
+      // Mode badge update for confirmed commands
+      if (cmd==='start') { badge.textContent='STARTUP'; badge.className='mode-badge startup'; }
+      else if (cmd==='shutdown') { badge.textContent='SHUTDOWN'; badge.className='mode-badge startup'; }
+      else if (cmd==='emergency_trip') { badge.textContent='TRIP'; badge.className='mode-badge trip'; }
+    } else {
+      throw new Error(res.status);
+    }
+  } catch(e) {
+    // Graceful local fallback — still give full visual feedback
+    if (cmd === 'start') {
+      badge.textContent = 'RUNNING'; badge.className = 'mode-badge';
+      updateActiveButton('RUNNING');
+      if (btn) setBtnFlash(btn, 'ok', 'running', originalIcon);
+      showToast('▶ Column STARTED — simulation mode active', 'ok');
+      logCmd('START — local sim mode active', 'ok');
+      injectSimData();
+    } else if (cmd === 'shutdown') {
+      badge.textContent = 'SHUTDOWN'; badge.className = 'mode-badge startup';
+      updateActiveButton('SHUTDOWN');
+      if (btn) setBtnFlash(btn, 'warn', 'local', originalIcon);
+      showToast('⬛ Column SHUTDOWN — simulation stopped', 'warn');
+      logCmd('SHUTDOWN — sim stopped', 'warn');
+      stopSimData();
+    } else if (cmd === 'emergency_trip') {
+      badge.textContent = 'TRIP'; badge.className = 'mode-badge trip';
+      if (btn) setBtnFlash(btn, 'err', 'TRIP!', originalIcon);
+      showToast('🚨 EMERGENCY TRIP — local visual only', 'err');
+      logCmd('EMERGENCY TRIP — local', 'err');
+    } else if (cmd === 'reset_alarms') {
+      document.getElementById('alarm-list').innerHTML = '<div class="no-data">Alarms cleared</div>';
+      if (btn) setBtnFlash(btn, 'ok', 'cleared', originalIcon);
+      showToast('✓ Alarms cleared — local', 'ok');
+      logCmd('RESET ALARMS — local', 'ok');
+    } else {
+      if (btn) setBtnFlash(btn, 'err', 'failed', originalIcon);
+      showToast(`✗ ${cmd} — no API response`, 'err');
+      logCmd(`${cmd} — failed`, 'err');
+    }
+  }
+}
+
+function openFaultDialog() {
+  document.getElementById('fault-dialog').style.display = 'flex';
+}
+function closeFaultDialog() {
+  document.getElementById('fault-dialog').style.display = 'none';
+}
+async function confirmFault() {
+  const fault = document.getElementById('fault-select').value;
+  const faultBtn = document.getElementById('btn-fault');
+  closeFaultDialog();
+  const label = fault.replace(/_/g,' ').toUpperCase();
+  try {
+    const res = await fetch(`${API}/api/command`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({command: 'inject_fault', fault_type: fault})
+    });
+    if (res.ok) {
+      showToast(`⚡ FAULT INJECTED: ${label}`, 'err');
+      logCmd(`FAULT: ${label}`, 'err');
+      if (faultBtn) setBtnFlash(faultBtn, 'err', 'injected', '⚡');
+    } else throw new Error();
+  } catch {
+    showToast(`⚡ [Local] Fault: ${label}`, 'warn');
+    logCmd(`FAULT (local): ${label}`, 'warn');
+    if (faultBtn) setBtnFlash(faultBtn, 'warn', 'local', '⚡');
+  }
+}
+
+function setRange(min, btn) {
+  trendMinutes = min;
+  document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  fetchTrend();
+}
+
+// ══════════════════════════════════════════════
+//  API CALLS
+// ══════════════════════════════════════════════
+async function fetchLive() {
+  try {
+    const res = await fetch(`${API}/api/live`);
+    if (!res.ok) throw new Error(res.status);
+    const d = await res.json();
+    state = d;
+    setConnected(true);
+    updateHeader(d);
+    updateVariableCards(d);
+    updateEquipment(d);
+    updateSensorQuality(d);
+    updateMLPanel(d);
+    drawTrayProfile();
+  } catch(e) {
+    setConnected(false);
+  }
+}
+
+async function fetchTrend() {
+  try {
+    const res = await fetch(`${API}/api/trend?minutes=${trendMinutes}`);
+    if (!res.ok) return;
+    const json = await res.json();
+    const s = json.series || {};
+    const extract = k => (s[k] || []).map(r => r.value);
+    const firstKey = Object.keys(s)[0];
+    if (!firstKey || !s[firstKey].length) return;
+
+    trendData.timestamps = (s[firstKey] || []).map(r => r.time);
+    trendData.pressure   = extract('Pressure');
+    trendData.botTemp    = extract('BottomTemperature');
+    trendData.topTemp    = extract('TopTemperature');
+    trendData.feedFlow   = extract('FeedFlow');
+    trendData.reflux     = extract('RefluxFlow');
+    trendData.product    = extract('ProductFlow');
+    trendData.purity     = extract('Purity');
+    trendData.level      = extract('LiquidLevel');
+
+    drawTrendPT();
+    drawTrendFL();
+    drawTrendPL();
+  } catch(e) { console.error('trend fetch error', e); }
+}
+
+async function fetchAlarms() {
+  try {
+    const res = await fetch(`${API}/api/alarms?minutes=60`);
+    if (!res.ok) return;
+    const data = await res.json();
+    renderAlarms(data);
+  } catch(e) {}
+}
+
+async function fetchFaultLabels() {
+  try {
+    const res = await fetch(`${API}/api/faultlabels?minutes=60`);
+    if (!res.ok) return;
+    const data = await res.json();
+    renderFaultDist(data);
+  } catch(e) {}
+}
+
+async function fetchKPI() {
+  try {
+    const res = await fetch(`${API}/api/kpi?minutes=30`);
+    if (!res.ok) return;
+    const json = await res.json();
+    updateKPI(json.latest || json);
+  } catch(e) {}
+}
+
+async function runAnomalyScan() {
+  const btn = document.querySelector('.scan-btn');
+  btn.textContent = '⟳ SCANNING…';
+  btn.disabled = true;
+  document.getElementById('scan-result').textContent = '';
+  try {
+    const res = await fetch(`${API}/api/anomalies?minutes=30`);
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+
+    // Handle both response shapes: array or {anomalies:[], total, scanned, rate_pct}
+    const anomalies = Array.isArray(data) ? data : (data.anomalies || []);
+    const total     = Array.isArray(data) ? data.length : (data.scanned || data.total || 0);
+    const anomCount = Array.isArray(data)
+      ? data.filter(r => r.anomaly === -1 || r.score < 0).length
+      : anomalies.length;
+
+    document.getElementById('scan-result').innerHTML =
+      `<span style="color:var(--purple)">Scanned: ${total}</span> &nbsp; ` +
+      `<span style="color:${anomCount>0?'var(--red)':'var(--green)'}">${anomCount} anomalies</span>`;
+
+    // Update anomaly score display
+    if (anomalies.length) {
+      const scores = anomalies.map(r => r.score ?? r.anomaly_score ?? 0);
+      const avg = scores.reduce((a,b)=>a+b,0)/scores.length;
+      document.getElementById('ml-anomaly-score').textContent = avg.toFixed(4);
+    }
+
+    // Map anomaly time positions onto trend chart fraction
+    if (anomalies.length && trendData.timestamps.length) {
+      anomalyMarkers = anomalies.map(r => {
+        const idx = trendData.timestamps.indexOf(r.time);
+        return idx >= 0 ? idx / (trendData.timestamps.length - 1) : null;
+      }).filter(v => v !== null);
+    } else {
+      // Fallback: even distribution of flagged indices
+      anomalyMarkers = anomalies.map((r,i) => i / Math.max(1, total-1));
+    }
+
+    drawTrendPT(); drawTrendFL(); drawTrendPL();
+    if (anomCount > 0) showToast(`⚠ ${anomCount} anomalies flagged`, 'err');
+    else showToast('✓ No anomalies detected', 'ok');
+  } catch(e) {
+    document.getElementById('scan-result').innerHTML =
+      '<span style="color:var(--red)">Model not ready — run model.py first</span>';
+  } finally {
+    btn.textContent = '⊙ RUN ANOMALY SCAN';
+    btn.disabled = false;
+  }
+}
+
+// ══════════════════════════════════════════════
+//  UPDATE FUNCTIONS
+// ══════════════════════════════════════════════
+function updateHeader(d) {
+  const alarmCount = [d.PressureAlarm, d.TemperatureAlarm, d.LevelAlarm, d.QualityAlarm].filter(Boolean).length;
+
+  const hP = document.getElementById('h-pressure');
+  hP.textContent = d.Pressure != null ? d.Pressure.toFixed(2)+' bar' : '—';
+  hP.className = 'hstat-val' + (d.PressureAlarm ? ' alarm' : '');
+
+  const hBT = document.getElementById('h-bottemp');
+  hBT.textContent = d.BottomTemperature != null ? d.BottomTemperature.toFixed(1)+'°C' : '—';
+  hBT.className = 'hstat-val' + (d.TemperatureAlarm ? ' alarm' : '');
+
+  const hPu = document.getElementById('h-purity');
+  hPu.textContent = d.Purity != null ? d.Purity.toFixed(1)+'%' : '—';
+  hPu.className = 'hstat-val' + (d.QualityAlarm ? ' alarm' : '');
+
+  const hFf = document.getElementById('h-feed');
+  hFf.textContent = d.FeedFlow != null ? d.FeedFlow.toFixed(0)+' kg/h' : '—';
+
+  const hA = document.getElementById('h-alarms');
+  hA.textContent = alarmCount;
+  hA.className = 'hstat-val' + (alarmCount > 0 ? ' alarm' : alarmCount > 0 ? ' warn' : '');
+
+  const badge = document.getElementById('mode-badge');
+  const mode = d.PlantMode || 'NORMAL';
+  badge.textContent = mode;
+  badge.className = 'mode-badge' + (mode==='STARTUP'?' startup':mode==='TRIP'?' trip':'');
+  updateActiveButton(mode);
+}
+
+function updateVariableCards(d) {
+  const defs = [
+    {id:'pressure', key:'Pressure',          alarm:'PressureAlarm',    min:0,   max:8,    dec:2},
+    {id:'bottemp',  key:'BottomTemperature', alarm:'TemperatureAlarm', min:280, max:400,  dec:1},
+    {id:'toptemp',  key:'TopTemperature',    alarm:null,               min:60,  max:130,  dec:1},
+    {id:'level',    key:'LiquidLevel',       alarm:'LevelAlarm',       min:0,   max:100,  dec:1},
+    {id:'purity',   key:'Purity',            alarm:'QualityAlarm',     min:80,  max:100,  dec:1},
+    {id:'feedflow', key:'FeedFlow',          alarm:null,               min:0,   max:2000, dec:0},
+    {id:'reflux',   key:'RefluxFlow',        alarm:null,               min:0,   max:600,  dec:0},
+    {id:'product',  key:'ProductFlow',       alarm:null,               min:0,   max:1600, dec:0},
+    {id:'valve',    key:'ValvePosition',     alarm:null,               min:0,   max:100,  dec:1},
+    {id:'heater',   key:'HeaterPower',       alarm:null,               min:0,   max:100,  dec:1},
+  ];
+  defs.forEach(({id, key, alarm, min, max, dec}) => {
+    const val = d[key];
+    const isAlarm = alarm && d[alarm];
+    const vEl = document.getElementById(`vv-${id}`);
+    const cEl = document.getElementById(`vc-${id}`);
+    const bEl = document.getElementById(`vb-${id}`);
+    if (val != null) {
+      vEl.textContent = val.toFixed(dec);
+      const pct = Math.max(0, Math.min(100, (val-min)/(max-min)*100));
+      bEl.style.width = pct+'%';
+      vEl.className = 'var-card-val' + (isAlarm ? ' alarm-val' : '');
+      cEl.className = 'var-card' + (isAlarm ? ' alarm-active' : '');
+      bEl.className = 'var-bar-fill' + (isAlarm ? ' alarm-fill' : '');
+    }
+  });
+}
+
+function updateEquipment(d) {
+  const C = 2 * Math.PI * 24; // r=24
+  [
+    {name:'pump',   key:'PumpHealth'},
+    {name:'valve',  key:'ValveHealth'},
+    {name:'heater', key:'HeaterHealth'},
+  ].forEach(({name, key}) => {
+    const val = d[key];
+    if (val == null) return;
+    const pct   = val / 100;
+    const color = val > 70 ? '#00ff9d' : val > 40 ? '#ffd700' : '#ff3366';
+    const arc = document.getElementById(`eq-${name}-arc`);
+    const vEl = document.getElementById(`eq-${name}-val`);
+    arc.style.strokeDasharray = `${C*pct} ${C*(1-pct)}`;
+    arc.style.stroke = color;
+    vEl.textContent = val.toFixed(0)+'%';
+    vEl.className = 'eq-ring-val' + (val <= 40 ? ' crit' : val <= 70 ? ' warn' : '');
+  });
+}
+
+function updateSensorQuality(d) {
+  const sensors = ['Pressure','BottomTemperature','TopTemperature','LiquidLevel','Purity','FeedFlow','RefluxFlow'];
+  const sensorHealth = d.SensorHealth || 'OK';
+  const el = document.getElementById('sensor-quality');
+  el.innerHTML = sensors.map(s => {
+    const val = d[s];
+    const hasData = val != null && !isNaN(val);
+    // SensorHealth FAULT can affect any sensor randomly in sim.py
+    const isFault = sensorHealth === 'FAULT';
+    const color = isFault ? 'var(--red)' : hasData ? 'var(--green)' : 'var(--yellow)';
+    const status = isFault ? 'FAULT' : hasData ? 'OK' : 'NULL';
+    return `<div class="sq-row">
+      <div class="sq-dot" style="background:${color}"></div>
+      <div class="sq-name">${s}</div>
+      <div class="sq-st" style="color:${color}">${status}</div>
+    </div>`;
+  }).join('');
+}
+
+function updateMLPanel(d) {
+  const label = d.FaultLabel || 'NORMAL';
+  const isAnomaly = label !== 'NORMAL';
+  const badge = document.getElementById('fault-badge');
+  badge.textContent = label.replace(/_/g, ' ');
+  badge.className = 'fault-badge' + (isAnomaly ? ' anomaly' : '');
+  document.getElementById('ml-fault-label').textContent = label;
+
+  const alarmCount = [d.PressureAlarm, d.TemperatureAlarm, d.LevelAlarm, d.QualityAlarm].filter(Boolean).length;
+  document.getElementById('ml-confidence').textContent = alarmCount;
+  const barPct = Math.min(100, alarmCount * 25);
+  document.getElementById('ml-conf-bar').style.width = barPct + '%';
+  document.getElementById('ml-conf-bar').style.background = alarmCount > 0 ? 'var(--red)' : 'var(--accent)';
+}
+
+function updateKPI(d) {
+  if (d.EnergyEfficiency != null) {
+    document.getElementById('kpi-energy').textContent = d.EnergyEfficiency.toFixed(3);
+    document.getElementById('kpi-energy-bar').style.width = Math.min(100, d.EnergyEfficiency*5)+'%';
+  }
+  if (d.ColumnEfficiency != null) {
+    document.getElementById('kpi-column').textContent = d.ColumnEfficiency.toFixed(2);
+    document.getElementById('kpi-column-bar').style.width = Math.min(100, d.ColumnEfficiency*10)+'%';
+  }
+  if (d.RecoveryRate != null) {
+    document.getElementById('kpi-recovery').textContent = d.RecoveryRate.toFixed(1)+'%';
+    document.getElementById('kpi-recovery-bar').style.width = Math.min(100, d.RecoveryRate)+'%';
+  }
+  document.getElementById('kpi-ts').textContent = new Date().toLocaleTimeString('en-GB');
+}
+
+function renderAlarms(data) {
+  const el = document.getElementById('alarm-list');
+  // API returns { count, events: [{time, field, label, mode}] }
+  const events = data.events || (Array.isArray(data) ? data : []);
+  if (!events.length) {
+    el.innerHTML = '<div class="no-data">No active alarms</div>';
+    return;
+  }
+  el.innerHTML = events.slice(0, 30).map(a => {
+    const t = a.time || (a._time ? new Date(a._time).toLocaleTimeString('en-GB') : '');
+    const msg = a.field || a.alarm_type || a.AlarmType || 'ALARM';
+    const isWarn = msg.includes('Level') || msg.includes('Quality') || msg.includes('LEVEL') || msg.includes('QUALITY');
+    return `<div class="alarm-item ${isWarn?'warn':''}">
+      <span class="alarm-time">${t}</span>
+      <span class="alarm-text">${msg}${a.label && a.label!=='NORMAL'?' — '+a.label:''}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderFaultDist(data) {
+  const el = document.getElementById('fault-dist');
+  const dist = data.distribution || (Array.isArray(data) ? data : []);
+  if (!dist.length) {
+    el.innerHTML = '<div class="no-data">No fault history</div>';
+    return;
+  }
+  const maxVal = dist[0].count || 1;
+  el.innerHTML = dist.slice(0, 8).map(({label, count}) => `
+    <div class="fd-row">
+      <div class="fd-name" title="${label}">${label.replace(/_/g,' ')}</div>
+      <div class="fd-bar"><div class="fd-fill" style="width:${count/maxVal*100}%"></div></div>
+      <div class="fd-count">${count}</div>
+    </div>`).join('');
+}
+
+// ══════════════════════════════════════════════
+//  TRAY PROFILE CHART
+// ══════════════════════════════════════════════
+function drawTrayProfile() {
+  const canvas = document.getElementById('tray-canvas');
+  if (!canvas) return;
+  const W = canvas.offsetWidth;
+  const H = canvas.offsetHeight;
+  if (!W || !H) return;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  const pts = [
+    {tray:1,  label:'T1',  temp: state.Tray1Temp},
+    {tray:5,  label:'T5',  temp: state.Tray5Temp},
+    {tray:10, label:'T10', temp: state.Tray10Temp},
+    {tray:15, label:'T15', temp: state.Tray15Temp},
+    {tray:20, label:'T20', temp: state.Tray20Temp},
+  ].filter(d => d.temp != null && !isNaN(d.temp));
+
+  if (pts.length < 2) {
+    ctx.fillStyle = '#3a6080'; ctx.textAlign = 'center';
+    ctx.font = '10px Share Tech Mono';
+    ctx.fillText('Waiting for tray data…', W/2, H/2);
+    return;
+  }
+
+  const PAD = {l:32, r:10, t:8, b:22};
+  const gW = W - PAD.l - PAD.r;
+  const gH = H - PAD.t - PAD.b;
+
+  const temps = pts.map(d => d.temp);
+  const tMin = Math.min(...temps) - 10;
+  const tMax = Math.max(...temps) + 10;
+  const range = tMax - tMin || 1;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(PAD.l, PAD.t, gW, gH);
+
+  // Grid lines
+  ctx.font = 'bold 8px Share Tech Mono';
+  ctx.fillStyle = '#5a8aaa'; ctx.textAlign = 'right';
+  pts.forEach((d, i) => {
+    const y = PAD.t + (i / (pts.length-1)) * gH;
+    ctx.fillText(d.label, PAD.l-3, y+3);
+    ctx.strokeStyle = '#111e2e'; ctx.lineWidth = 1;
+    ctx.setLineDash([3,4]);
+    ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(PAD.l+gW, y); ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  // X ticks
+  ctx.textAlign = 'center';
+  for (let i=0; i<=3; i++) {
+    const x = PAD.l + (i/3)*gW;
+    const v = tMin + range*(i/3);
+    ctx.fillStyle = '#5a8aaa';
+    ctx.fillText(v.toFixed(0)+'°', x, H-5);
+    ctx.strokeStyle = '#111e2e'; ctx.lineWidth = 1; ctx.setLineDash([3,4]);
+    ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t+gH); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Axis
+  ctx.strokeStyle = '#1e3450'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(PAD.l, PAD.t); ctx.lineTo(PAD.l, PAD.t+gH); ctx.stroke();
+
+  // Area fill
+  ctx.beginPath();
+  pts.forEach((d, i) => {
+    const y = PAD.t + (i/(pts.length-1))*gH;
+    const x = PAD.l + ((d.temp-tMin)/range)*gW;
+    if (i===0) { ctx.moveTo(PAD.l, y); ctx.lineTo(x, y); }
+    else ctx.lineTo(x, y);
+  });
+  ctx.lineTo(PAD.l, PAD.t+gH); ctx.lineTo(PAD.l, PAD.t);
+  ctx.closePath();
+  ctx.globalAlpha = 0.1; ctx.fillStyle = '#ff6b35'; ctx.fill(); ctx.globalAlpha = 1;
+
+  // Line
+  ctx.beginPath();
+  pts.forEach((d, i) => {
+    const y = PAD.t + (i/(pts.length-1))*gH;
+    const x = PAD.l + ((d.temp-tMin)/range)*gW;
+    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  });
+  ctx.strokeStyle = '#ff6b35'; ctx.lineWidth = 2;
+  ctx.shadowColor = '#ff6b35'; ctx.shadowBlur = 5;
+  ctx.stroke(); ctx.shadowBlur = 0;
+
+  // Dots
+  ctx.font = '8px Share Tech Mono';
+  pts.forEach((d, i) => {
+    const y = PAD.t + (i/(pts.length-1))*gH;
+    const x = PAD.l + ((d.temp-tMin)/range)*gW;
+    const heat = Math.max(0, Math.min(1, (d.temp-80)/320));
+    ctx.fillStyle = `rgb(${Math.floor(255*heat)},${Math.floor(200*(1-heat*0.5))},${Math.floor(255*(1-heat))})`;
+    ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#cce8ff'; ctx.textAlign = 'left';
+    ctx.fillText(d.temp.toFixed(0)+'°', x+5, y+3);
+  });
+}
+
+// ══════════════════════════════════════════════
+//  CHART RENDERER — single Y-axis
+// ══════════════════════════════════════════════
+function drawChart(canvasId, seriesArr, colors, labels) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const W = canvas.offsetWidth; const H = canvas.offsetHeight;
+  if (!W || !H) return;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  const PAD = {l:52, r:12, t:12, b:34};
+  const gW = W - PAD.l - PAD.r;
+  const gH = H - PAD.t - PAD.b;
+
+  const allVals = seriesArr.flat().filter(v => v != null && isFinite(v));
+  if (allVals.length < 2) {
+    ctx.fillStyle = '#3a6080'; ctx.textAlign = 'center';
+    ctx.font = '11px Rajdhani';
+    ctx.fillText('Waiting for data…', PAD.l+gW/2, PAD.t+gH/2);
+    return;
+  }
+  const dMin = Math.min(...allVals), dMax = Math.max(...allVals);
+  const pad = (dMax - dMin) * 0.12 || 1;
+  const yMin = dMin - pad, yMax = dMax + pad;
+  const range = yMax - yMin;
+
+  // Background
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(PAD.l, PAD.t, gW, gH);
+
+  // Grid + labels
+  ctx.font = 'bold 9px Share Tech Mono';
+  ctx.textAlign = 'right';
+  for (let i=0; i<=5; i++) {
+    const y = PAD.t + gH*(i/5);
+    const v = yMax - range*(i/5);
+    ctx.strokeStyle = (i===0||i===5) ? '#1e3450' : '#111e2e';
+    ctx.lineWidth = 1;
+    ctx.setLineDash((i===0||i===5) ? [] : [3,4]);
+    ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(PAD.l+gW, y); ctx.stroke();
+    ctx.setLineDash([]);
+    const disp = Math.abs(v)>=1000 ? (v/1000).toFixed(1)+'k' : Math.abs(v)>=10 ? v.toFixed(0) : v.toFixed(1);
+    ctx.fillStyle = '#5a8aaa';
+    ctx.fillText(disp, PAD.l-5, y+3);
+  }
+  for (let i=0; i<=4; i++) {
+    const x = PAD.l + gW*(i/4);
+    ctx.strokeStyle = '#111e2e'; ctx.lineWidth = 1; ctx.setLineDash([3,4]);
+    ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t+gH); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.strokeStyle = '#1e3450'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(PAD.l, PAD.t); ctx.lineTo(PAD.l, PAD.t+gH); ctx.stroke();
+
+  // Series
+  seriesArr.forEach((data, si) => {
+    if (!data || data.length < 2) return;
+    const col = colors[si];
+    // Fill
+    ctx.beginPath();
+    data.forEach((v, i) => {
+      const x = PAD.l + (i/(data.length-1))*gW;
+      const y = PAD.t + gH - ((v-yMin)/range)*gH;
+      i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.lineTo(PAD.l+gW, PAD.t+gH); ctx.lineTo(PAD.l, PAD.t+gH); ctx.closePath();
+    ctx.globalAlpha = 0.07; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = 1;
+    // Line
+    ctx.beginPath();
+    data.forEach((v, i) => {
+      const x = PAD.l + (i/(data.length-1))*gW;
+      const y = PAD.t + gH - ((v-yMin)/range)*gH;
+      i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.strokeStyle = col; ctx.lineWidth = 1.8;
+    ctx.shadowColor = col; ctx.shadowBlur = 4;
+    ctx.stroke(); ctx.shadowBlur = 0;
+  });
+
+  // Anomaly markers
+  if (anomalyMarkers.length) {
+    anomalyMarkers.forEach(frac => {
+      const x = PAD.l + frac * gW;
+      ctx.strokeStyle = 'rgba(255,51,102,0.3)'; ctx.lineWidth = 1.5; ctx.setLineDash([2,3]);
+      ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t+gH); ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    ctx.font = '8px Share Tech Mono'; ctx.fillStyle = 'rgba(255,51,102,0.65)'; ctx.textAlign = 'right';
+    ctx.fillText(`▲${anomalyMarkers.length} anom`, PAD.l+gW-2, PAD.t+9);
+  }
+
+  // Legend
+  ctx.font = '9px Share Tech Mono'; ctx.textAlign = 'left';
+  let lx = PAD.l;
+  const legendY = H - 7;
+  labels.forEach((lbl, i) => {
+    ctx.fillStyle = colors[i]; ctx.fillRect(lx, legendY-7, 12, 3);
+    ctx.fillStyle = '#7aaccc'; ctx.fillText(lbl, lx+15, legendY);
+    lx += ctx.measureText(lbl).width + 28;
+  });
+}
+
+// ══════════════════════════════════════════════
+//  DUAL-AXIS CHART — pressure + temps
+// ══════════════════════════════════════════════
+function drawChartDualAxis(canvasId, pressureData, botTempData, topTempData) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const W = canvas.offsetWidth; const H = canvas.offsetHeight;
+  if (!W || !H) return;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  const PAD = {l:44, r:44, t:12, b:34};
+  const gW = W - PAD.l - PAD.r;
+  const gH = H - PAD.t - PAD.b;
+
+  const pVals = pressureData.filter(v => v != null && isFinite(v));
+  const tVals = [...botTempData, ...topTempData].filter(v => v != null && isFinite(v));
+
+  if (pVals.length < 2 && tVals.length < 2) {
+    ctx.fillStyle = '#3a6080'; ctx.textAlign = 'center';
+    ctx.font = '11px Rajdhani';
+    ctx.fillText('Waiting for data…', PAD.l+gW/2, PAD.t+gH/2);
+    return;
+  }
+
+  const pMin = pVals.length ? Math.min(...pVals)-0.3 : 0;
+  const pMax = pVals.length ? Math.max(...pVals)+0.3 : 8;
+  const tMin = tVals.length ? Math.min(...tVals)-10 : 60;
+  const tMax = tVals.length ? Math.max(...tVals)+10 : 400;
+  const pRange = pMax - pMin || 1;
+  const tRange = tMax - tMin || 1;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(PAD.l, PAD.t, gW, gH);
+
+  // Grid + dual labels
+  ctx.font = 'bold 9px Share Tech Mono';
+  for (let i=0; i<=5; i++) {
+    const y = PAD.t + gH*(i/5);
+    ctx.strokeStyle = (i===0||i===5) ? '#1e3450' : '#111e2e';
+    ctx.lineWidth = 1;
+    ctx.setLineDash((i===0||i===5) ? [] : [3,4]);
+    ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(PAD.l+gW, y); ctx.stroke();
+    ctx.setLineDash([]);
+    // Left (pressure, cyan)
+    const pv = pMax - pRange*(i/5);
+    ctx.fillStyle = '#00d4ff'; ctx.textAlign = 'right';
+    ctx.fillText(pv.toFixed(1), PAD.l-4, y+3);
+    // Right (temp, orange)
+    const tv = tMax - tRange*(i/5);
+    ctx.fillStyle = '#ff6b35'; ctx.textAlign = 'left';
+    ctx.fillText(tv.toFixed(0)+'°', PAD.l+gW+4, y+3);
+  }
+  for (let i=0; i<=4; i++) {
+    const x = PAD.l + gW*(i/4);
+    ctx.strokeStyle = '#111e2e'; ctx.lineWidth = 1; ctx.setLineDash([3,4]);
+    ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t+gH); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // Axes
+  ctx.strokeStyle = '#1e3450'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(PAD.l, PAD.t); ctx.lineTo(PAD.l, PAD.t+gH); ctx.stroke();
+  ctx.strokeStyle = '#2a3a50'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(PAD.l+gW, PAD.t); ctx.lineTo(PAD.l+gW, PAD.t+gH); ctx.stroke();
+
+  const plotLine = (data, yMin, yRange, color) => {
+    if (!data || data.length < 2) return;
+    ctx.globalAlpha = 0.07; ctx.fillStyle = color;
+    ctx.beginPath();
+    data.forEach((v,i) => {
+      const x = PAD.l+(i/(data.length-1))*gW;
+      const y = PAD.t+gH-((v-yMin)/yRange)*gH;
+      i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.lineTo(PAD.l+gW, PAD.t+gH); ctx.lineTo(PAD.l, PAD.t+gH); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    data.forEach((v,i) => {
+      const x = PAD.l+(i/(data.length-1))*gW;
+      const y = PAD.t+gH-((v-yMin)/yRange)*gH;
+      i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.strokeStyle = color; ctx.lineWidth = 1.8;
+    ctx.shadowColor = color; ctx.shadowBlur = 4; ctx.stroke(); ctx.shadowBlur = 0;
+  };
+
+  plotLine(pressureData, pMin, pRange, '#00d4ff');
+  plotLine(botTempData,  tMin, tRange, '#ff6b35');
+  plotLine(topTempData,  tMin, tRange, '#ffd700');
+
+  // Anomaly markers
+  if (anomalyMarkers.length) {
+    anomalyMarkers.forEach(frac => {
+      const x = PAD.l + frac * gW;
+      ctx.strokeStyle = 'rgba(255,51,102,0.3)'; ctx.lineWidth = 1.5; ctx.setLineDash([2,3]);
+      ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t+gH); ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    ctx.font = '8px Share Tech Mono'; ctx.fillStyle = 'rgba(255,51,102,0.65)'; ctx.textAlign = 'right';
+    ctx.fillText(`▲${anomalyMarkers.length} anom`, PAD.l+gW-2, PAD.t+9);
+  }
+
+  // Legend
+  ctx.font = '9px Share Tech Mono'; ctx.textAlign = 'left';
+  const items = [['P bar','#00d4ff'],['BotT °C','#ff6b35'],['TopT °C','#ffd700']];
+  let lx = PAD.l;
+  const legendY = H-7;
+  items.forEach(([lbl,col]) => {
+    ctx.fillStyle = col; ctx.fillRect(lx, legendY-7, 12, 3);
+    ctx.fillStyle = '#7aaccc'; ctx.fillText(lbl, lx+15, legendY);
+    lx += ctx.measureText(lbl).width + 28;
+  });
+}
+
+function drawTrendPT() {
+  drawChartDualAxis('trend-pt', trendData.pressure, trendData.botTemp, trendData.topTemp);
+}
+function drawTrendFL() {
+  drawChart('trend-fl',
+    [trendData.feedFlow, trendData.reflux, trendData.product],
+    ['#00d4ff', '#00ff9d', '#ff6b35'],
+    ['Feed', 'Reflux', 'Product']
+  );
+}
+function drawTrendPL() {
+  drawChart('trend-pl',
+    [trendData.purity, trendData.level],
+    ['#c77dff', '#00d4ff'],
+    ['Purity %', 'Level %']
+  );
+}
+
+// ══════════════════════════════════════════════
+//  MIMIC CANVAS
+// ══════════════════════════════════════════════
+const mimicCanvas = document.getElementById('mimic');
+const ctx2 = mimicCanvas ? mimicCanvas.getContext('2d') : null;
+let particles = [];
+let mimicFrame = 0;
+
+function resizeMimic() {
+  if (!mimicCanvas) return;
+  mimicCanvas.width  = mimicCanvas.offsetWidth;
+  mimicCanvas.height = mimicCanvas.offsetHeight;
+}
+window.addEventListener('resize', () => {
+  resizeMimic();
+  drawTrendPT(); drawTrendFL(); drawTrendPL(); drawTrayProfile();
+});
+resizeMimic();
+
+function drawMimic() {
+  if (!mimicCanvas || !ctx2) return;
+  const W = mimicCanvas.width, H = mimicCanvas.height;
+  if (!W || !H) { requestAnimationFrame(drawMimic); return; }
+  ctx2.clearRect(0, 0, W, H);
+
+  const cx = W * 0.5;
+  const colTop = H * 0.09;
+  const colBot = H * 0.87;
+  const colH   = colBot - colTop;
+  const colW   = W * 0.13;
+
+  // Tray temperatures
+  const trayTemps = [
+    state.Tray1Temp  || 90,
+    state.Tray5Temp  || 108,
+    state.Tray10Temp || 180,
+    state.Tray15Temp || 255,
+    state.Tray20Temp || 350
+  ];
+
+  // Column body gradient
+  const grad = ctx2.createLinearGradient(cx, colTop, cx, colBot);
+  grad.addColorStop(0,   'rgba(0,140,200,0.14)');
+  grad.addColorStop(0.3, 'rgba(80,80,190,0.10)');
+  grad.addColorStop(0.7, 'rgba(180,70,0,0.14)');
+  grad.addColorStop(1,   'rgba(240,45,0,0.22)');
+  ctx2.fillStyle = grad;
+  ctx2.fillRect(cx-colW/2, colTop, colW, colH);
+  ctx2.strokeStyle = '#1e3450'; ctx2.lineWidth = 1.5;
+  ctx2.strokeRect(cx-colW/2, colTop, colW, colH);
+
+  // Trays
+  const trayPos = [0.15, 0.30, 0.50, 0.68, 0.85];
+  trayPos.forEach((p, i) => {
+    const y = colTop + colH * p;
+    const t = trayTemps[i] || 200;
+    const heat = Math.max(0, Math.min(1, (t-80)/320));
+    ctx2.strokeStyle = `rgba(${Math.floor(255*heat)},${Math.floor(255*(1-heat*0.7))},${Math.floor(255*(1-heat))},0.6)`;
+    ctx2.lineWidth = 2;
+    ctx2.beginPath(); ctx2.moveTo(cx-colW/2+2, y); ctx2.lineTo(cx+colW/2-2, y); ctx2.stroke();
+  });
+
+  // Liquid level fill
+  const lvl = state.LiquidLevel || 65;
+  const fillH = (lvl/100) * colH * 0.28;
+  ctx2.fillStyle = 'rgba(0,170,255,0.13)';
+  ctx2.fillRect(cx-colW/2+1, colBot-fillH, colW-2, fillH);
+
+  // Vapor particles
+  mimicFrame++;
+  if (mimicFrame%3===0 && (state.VaporGeneration||0.5)>0.2) {
+    particles.push({
+      x: cx + (Math.random()-0.5)*colW*0.6,
+      y: colBot - fillH,
+      vy: -(0.5 + Math.random()*1.5),
+      vx: (Math.random()-0.5)*0.3,
+      life: 1, size: 1.5 + Math.random()*2.5
+    });
+  }
+  particles = particles.filter(p => p.life > 0);
+  particles.forEach(p => {
+    ctx2.globalAlpha = p.life * 0.35;
+    ctx2.fillStyle = '#00d4ff';
+    ctx2.beginPath(); ctx2.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx2.fill();
+    p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+  });
+  ctx2.globalAlpha = 1;
+
+  // Condenser (top)
+  ctx2.fillStyle = 'rgba(0,100,150,0.18)';
+  ctx2.fillRect(cx-colW*0.85, colTop-H*0.055, colW*1.7, H*0.045);
+  ctx2.strokeStyle = '#1e3450'; ctx2.lineWidth = 1;
+  ctx2.strokeRect(cx-colW*0.85, colTop-H*0.055, colW*1.7, H*0.045);
+  ctx2.fillStyle = '#4a7090';
+  ctx2.font = `${Math.max(8, W*0.022)}px Share Tech Mono`;
+  ctx2.textAlign = 'center';
+  ctx2.fillText('CONDENSER', cx, colTop-H*0.022);
+
+  // Reflux pipe
+  ctx2.strokeStyle = '#1e3450'; ctx2.lineWidth = 2;
+  ctx2.beginPath();
+  ctx2.moveTo(cx-colW/2, colTop-H*0.032);
+  ctx2.lineTo(cx-colW*0.85, colTop-H*0.032);
+  ctx2.stroke();
+
+  // Top product pipe
+  ctx2.beginPath();
+  ctx2.moveTo(cx+colW/2, colTop-H*0.032);
+  ctx2.lineTo(cx+colW*0.85+10, colTop-H*0.032);
+  ctx2.stroke();
+  ctx2.fillStyle = '#00d4ff'; ctx2.textAlign = 'left';
+  ctx2.fillText(`▶ TOP ${state.ProductFlow!=null?state.ProductFlow.toFixed(0):'-'} kg/h`, cx+colW*0.85+12, colTop-H*0.027);
+
+  // Reboiler (bottom)
+  ctx2.fillStyle = 'rgba(190,55,0,0.13)';
+  ctx2.fillRect(cx-colW*0.85, colBot+H*0.01, colW*1.7, H*0.055);
+  ctx2.strokeStyle = '#3a2010'; ctx2.lineWidth = 1;
+  ctx2.strokeRect(cx-colW*0.85, colBot+H*0.01, colW*1.7, H*0.055);
+  ctx2.fillStyle = '#7a4030';
+  ctx2.textAlign = 'center';
+  ctx2.fillText('REBOILER', cx, colBot+H*0.042);
+
+  // Heater flames
+  const hp = state.HeaterPower || 60;
+  if (hp > 20) {
+    const flameH = H*0.028*(hp/100);
+    const flameY = colBot+H*0.01;
+    [cx-colW*0.28, cx, cx+colW*0.28].forEach(fx => {
+      const fGrad = ctx2.createLinearGradient(fx, flameY, fx, flameY-flameH);
+      fGrad.addColorStop(0, 'rgba(255,100,0,0)');
+      fGrad.addColorStop(0.5, `rgba(255,150,0,${hp/200})`);
+      fGrad.addColorStop(1, `rgba(255,220,0,${hp/150})`);
+      ctx2.fillStyle = fGrad;
+      ctx2.beginPath();
+      const flicker = Math.sin(mimicFrame*0.3+fx)*1.5;
+      ctx2.ellipse(fx+flicker, flameY-flameH/2, 3.5+flicker, flameH/2, 0, 0, Math.PI*2);
+      ctx2.fill();
+    });
+  }
+
+  // Feed pipe (left)
+  ctx2.strokeStyle = '#2a4a6a'; ctx2.lineWidth = 3;
+  ctx2.beginPath();
+  ctx2.moveTo(cx-colW*1.9, colTop+colH*0.45);
+  ctx2.lineTo(cx-colW/2, colTop+colH*0.45);
+  ctx2.stroke();
+  ctx2.fillStyle = '#4a7090'; ctx2.textAlign = 'right';
+  ctx2.fillText(`FEED ${state.FeedFlow!=null?state.FeedFlow.toFixed(0):'-'} kg/h`, cx-colW*1.9-4, colTop+colH*0.44);
+
+  // Bottom product pipe (right)
+  ctx2.strokeStyle = '#3a2010'; ctx2.lineWidth = 3;
+  ctx2.beginPath();
+  ctx2.moveTo(cx+colW/2, colBot+H*0.038);
+  ctx2.lineTo(cx+colW*1.9, colBot+H*0.038);
+  ctx2.stroke();
+  ctx2.fillStyle = '#ff6b35'; ctx2.textAlign = 'left';
+  ctx2.fillText(`▶ BOT ${state.ProductFlow!=null?state.ProductFlow.toFixed(0):'-'} kg/h`, cx+colW*1.9+4, colBot+H*0.042);
+
+  // Pressure indicator
+  const p = state.Pressure;
+  const pColor = state.PressureAlarm ? '#ff3366' : '#00d4ff';
+  ctx2.fillStyle = pColor; ctx2.textAlign = 'center';
+  ctx2.fillText(`P: ${p!=null?p.toFixed(2):'-'} bar`, cx-colW*1.1, colTop+H*0.04);
+
+  // Valve indicator
+  const vp = state.ValvePosition || 55;
+  const vpY = colTop + colH*0.35;
+  ctx2.fillStyle = `rgba(0,212,255,${vp/200})`;
+  ctx2.strokeStyle = '#1e3450'; ctx2.lineWidth = 1;
+  ctx2.fillRect(cx-colW/2-9, vpY-7, 9, 14);
+  ctx2.strokeRect(cx-colW/2-9, vpY-7, 9, 14);
+
+  // Column label
+  ctx2.save();
+  ctx2.translate(cx-colW/2-22, colTop+colH/2);
+  ctx2.rotate(-Math.PI/2);
+  ctx2.fillStyle = '#1e3450';
+  ctx2.font = `bold ${Math.max(8, W*0.017)}px Orbitron`;
+  ctx2.textAlign = 'center';
+  ctx2.fillText('DISTILLATION COLUMN C-101', 0, 0);
+  ctx2.restore();
+
+  // Live tray readouts on right
+  const tempYs = [colTop+colH*0.1, colTop+colH*0.3, colTop+colH*0.5, colTop+colH*0.7, colTop+colH*0.9];
+  const tempVals = [state.Tray1Temp, state.Tray5Temp, state.Tray10Temp, state.Tray15Temp, state.Tray20Temp];
+  const tempNames = ['T1','T5','T10','T15','T20'];
+  ctx2.font = '9px Share Tech Mono'; ctx2.textAlign = 'left';
+  tempVals.forEach((t, i) => {
+    if (t == null) return;
+    const heat = Math.max(0, Math.min(1, (t-80)/320));
+    ctx2.fillStyle = `rgb(${Math.floor(255*heat)},${Math.floor(200*(1-heat*0.5))},${Math.floor(255*(1-heat))})`;
+    ctx2.fillText(`${tempNames[i]}: ${t.toFixed(0)}°`, cx+colW/2+6, tempYs[i]+3);
+  });
+
+  requestAnimationFrame(drawMimic);
+}
+
+// ══════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════
+async function init() {
+  document.getElementById('loader-msg').textContent = 'CONNECTING TO API…';
+  await fetchLive();
+  if (connected) {
+    document.getElementById('loader-msg').textContent = 'LOADING TRENDS…';
+    await fetchTrend();
+    document.getElementById('loader-msg').textContent = 'FETCHING ALARMS…';
+    await fetchAlarms();
+    await fetchFaultLabels();
+    await fetchKPI();
+    document.getElementById('loading').classList.add('hide');
+    drawMimic();
+    setInterval(fetchLive,        1000);
+    setInterval(fetchTrend,       5000);
+    setInterval(fetchAlarms,     10000);
+    setInterval(fetchFaultLabels,30000);
+    setInterval(fetchKPI,        10000);
+  } else {
+    document.getElementById('loader-msg').textContent = 'NO API — STARTING SIMULATION…';
+    setTimeout(() => {
+      document.getElementById('loading').classList.add('hide');
+      injectSimData();
+      drawMimic();
+      logCmd('SIM MODE active — click Start Column anytime', 'info');
+    }, 800);
+  }
+}
+
+init();
+
+// ══════════════════════════════════════════════
+//  STANDALONE SIMULATION ENGINE
+// ══════════════════════════════════════════════
+let simInterval = null;
+let simRunning  = false;
+let simT        = 0;
+
+const SIM_BASE = {
+  Pressure:2.10,BottomTemperature:352,TopTemperature:82,
+  FeedFlow:1200,RefluxFlow:320,ProductFlow:420,
+  LiquidLevel:65,Purity:95.2,ValvePosition:55,HeaterPower:60,
+  PumpHealth:92,ValveHealth:88,HeaterHealth:95,
+  Tray1Temp:90,Tray5Temp:120,Tray10Temp:195,Tray15Temp:270,Tray20Temp:350,
+  PlantMode:'NORMAL',FaultLabel:'NORMAL',
+  PressureAlarm:false,TemperatureAlarm:false,LevelAlarm:false,QualityAlarm:false,SensorHealth:'OK'
+};
+
+function simNoise(base,amp,freq){
+  return base + amp*Math.sin(simT*freq) + (Math.random()-0.5)*amp*0.35;
+}
+
+function generateSimState(){
+  simT+=0.05;
+  return {
+    Pressure:           simNoise(SIM_BASE.Pressure,0.08,0.3),
+    BottomTemperature:  simNoise(SIM_BASE.BottomTemperature,2.5,0.18),
+    TopTemperature:     simNoise(SIM_BASE.TopTemperature,1.2,0.22),
+    FeedFlow:           simNoise(SIM_BASE.FeedFlow,18,0.12),
+    RefluxFlow:         simNoise(SIM_BASE.RefluxFlow,8,0.25),
+    ProductFlow:        simNoise(SIM_BASE.ProductFlow,10,0.19),
+    LiquidLevel:        simNoise(SIM_BASE.LiquidLevel,1.5,0.14),
+    Purity:             simNoise(SIM_BASE.Purity,0.4,0.28),
+    ValvePosition:      simNoise(SIM_BASE.ValvePosition,1.5,0.35),
+    HeaterPower:        simNoise(SIM_BASE.HeaterPower,2,0.16),
+    PumpHealth:         simNoise(SIM_BASE.PumpHealth,0.5,0.05),
+    ValveHealth:        simNoise(SIM_BASE.ValveHealth,0.4,0.04),
+    HeaterHealth:       simNoise(SIM_BASE.HeaterHealth,0.3,0.06),
+    Tray1Temp:          simNoise(SIM_BASE.Tray1Temp,1.5,0.2),
+    Tray5Temp:          simNoise(SIM_BASE.Tray5Temp,2.0,0.17),
+    Tray10Temp:         simNoise(SIM_BASE.Tray10Temp,2.5,0.15),
+    Tray15Temp:         simNoise(SIM_BASE.Tray15Temp,2.0,0.19),
+    Tray20Temp:         simNoise(SIM_BASE.Tray20Temp,2.0,0.22),
+    PlantMode:'NORMAL',FaultLabel:'NORMAL',
+    PressureAlarm:false,TemperatureAlarm:false,LevelAlarm:false,QualityAlarm:false,SensorHealth:'OK'
+  };
+}
+
+function injectSimData(){
+  if(simInterval) clearInterval(simInterval);
+  simRunning=true;
+  const bh=(base,amp,freq)=>Array.from({length:30},(_,i)=>base+amp*Math.sin(i*freq*0.4)+(Math.random()-0.5)*amp*0.3);
+  trendData.pressure =bh(2.10,0.12,0.5);
+  trendData.botTemp  =bh(352,4,0.3);
+  trendData.topTemp  =bh(82,2,0.4);
+  trendData.feedFlow =bh(1200,25,0.25);
+  trendData.reflux   =bh(320,10,0.35);
+  trendData.product  =bh(420,12,0.3);
+  trendData.purity   =bh(95.2,0.5,0.45);
+  trendData.level    =bh(65,2,0.2);
+  trendData.timestamps=Array.from({length:30},(_,i)=>new Date(Date.now()-(30-i)*60000).toLocaleTimeString('en-GB'));
+  drawTrendPT(); drawTrendFL(); drawTrendPL();
+
+  const tick=()=>{
+    if(!simRunning)return;
+    const d=generateSimState(); state=d;
+    setConnected(true);
+    updateHeader(d); updateVariableCards(d); updateEquipment(d); updateSensorQuality(d); updateMLPanel(d); drawTrayProfile();
+    const push=(arr,v)=>{arr.push(v); if(arr.length>60)arr.shift();};
+    const ts=new Date().toLocaleTimeString('en-GB');
+    push(trendData.pressure,d.Pressure); push(trendData.botTemp,d.BottomTemperature);
+    push(trendData.topTemp,d.TopTemperature); push(trendData.feedFlow,d.FeedFlow);
+    push(trendData.reflux,d.RefluxFlow); push(trendData.product,d.ProductFlow);
+    push(trendData.purity,d.Purity); push(trendData.level,d.LiquidLevel);
+    push(trendData.timestamps,ts);
+    drawTrendPT(); drawTrendFL(); drawTrendPL();
+  };
+  tick();
+  simInterval=setInterval(tick,1500);
+  document.getElementById('loading').classList.add('hide');
+}
+
+function stopSimData(){
+  simRunning=false;
+  if(simInterval){clearInterval(simInterval);simInterval=null;}
+}
+</script>
+</body>
+</html>
